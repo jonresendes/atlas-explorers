@@ -233,16 +233,6 @@ button.pp.new .pn { font-size: clamp(.7rem, 11.5cqi, 1.2rem); }
    and space at the bottom so the ladybug button doesn't sit on the buttons */
 #s-who #who-grid { overflow: visible; padding: 10px 6px; }
 #s-who { padding-bottom: calc(var(--pad-y, 16px) + 58px); }
-
-/* continent award checklists */
-.goalcard { font: inherit; color: inherit; cursor: pointer; }
-.goalcard .goaltap { color: var(--coral, #D9673A) !important; font-weight: 900; margin-top: 2px; }
-.cghd { margin: 10px 0 6px; font-size: 1rem; }
-.cglist { max-height: none; }
-.checks li.todo { background: #ECEAE4; opacity: .78; }
-.checks li.todo .flagdot img { filter: grayscale(1); opacity: .55; }
-.checks .flagdot { background: #fff !important; overflow: hidden; }
-.checks .flagdot img { width: 30px; height: 30px; object-fit: cover; border-radius: 50%; }
 </style>
 <script>
 /* Security: where the game is hosted on its own site (or packaged as an app), only its own files and its Firebase
@@ -3644,39 +3634,12 @@ function metalInfo(id) {
     <dt>What it's used for</dt><dd>${esc(g.uses)}</dd><dt>Did you know?</dt><dd>${esc(g.story)}</dd></dl>
     <button class="btn" id="info-close">Close</button>`);
 }
-/* Continent award checklists (Capital Captain, City Champion, Roll Call): every capital, city or country the award needs,
-   with the ones still to do first (greyed) and the ones done ticked, like the country badges. */
-function contGoalItems(id) {
-  const [kind, k, lv] = id.split("_"), N = newEra();
-  if (kind === "cap") return { what: "capitals", items: contCaps(k, lv).map(c => ({ c, label: c.cap, sub: c.n, ok: !!N.cap[c.id] })), note: "Get each capital right in Capital Quest. Progress counts from 10 November." };
-  if (kind === "city") return { what: "cities", items: contCities(k, lv).map(x => { const c = BY_ID.get(x[2]); return { c, label: x[1], sub: c.n, em: x[0], ok: !!N.city[x[1]] }; }), note: "Get each city right in Big Cities. Progress counts from 10 November." };
-  if (kind === "roll") {
-    const rec = (P.acCont || {})[k], ids = new Set(rec && rec.ids ? rec.ids.split(",") : []), known = !!(rec && rec.ids);
-    return { what: "countries", items: GEO.filter(c => c.m === k).map(c => ({ c, label: c.n, sub: "", ok: ids.has(c.id) })),
-      note: !rec ? `Name every country in ${CONT[k].n} in one Name Them All round (choose ${CONT[k].n} when you start).`
-        : known ? `Ticked: the countries you named in your best ${CONT[k].n} round (${rec.n} of ${rec.of}). Name them all in one round to earn it.`
-        : `Your best ${CONT[k].n} round named ${rec.n} of ${rec.of}. Which ones fills in after your next ${CONT[k].n} round of Name Them All.` };
-  }
-  return null;
-}
-function contGoalInfo(id) {
-  const g = CONT_GOALS.find(x => x[0] === id), x = contGoalItems(id); if (!g || !x) return;
-  const [, k, lv, ic, n] = g, on = !!P.bd[id]; sfx("tap");
-  const todo = x.items.filter(i => !i.ok), done = x.items.filter(i => i.ok);
-  const li = i => `<li class="${i.ok ? "ok" : "todo"}"><span class="dot flagdot">${flagImg(i.c)}</span>${i.em ? i.em + " " : ""}${esc(i.label)}${i.sub ? `<small>${esc(i.sub)}</small>` : ""}<b>${i.ok ? "✓" : ""}</b></li>`;
-  showInfo(`<div class="cc-head"><span class="rosette big">${ic}</span><div><h2>${esc(n)}: ${esc(CONT[k].n)}</h2><small>${lv === "any" ? "" : (lv === "easy" ? "Explorer" : "World Expert") + " · "}${on ? "Award earned!" : `${done.length} of ${x.items.length} ${x.what} done`}</small></div></div>
-    <p class="note" style="margin:4px 0 8px">${esc(x.note)}</p>
-    ${todo.length ? `<h3 class="cghd">Still to do (${todo.length})</h3><ul class="checks cglist">${todo.map(li).join("")}</ul>` : ""}
-    ${done.length ? `<h3 class="cghd">Done (${done.length})</h3><ul class="checks cglist">${done.map(li).join("")}</ul>` : ""}
-    <div class="cc-actions"><button class="btn" id="info-close" type="button">Close</button></div>`);
-}
 function contGoalsHTML() {
   return `<div class="awhead"><div><h3>Continents</h3><p>Master each continent at Explorer and World Expert level. Progress counts from this update on.</p></div></div>
     <div class="chips" id="aw-conts">${CONT_KEYS.map(k => `<button data-k="${k}" aria-pressed="${k === awCont}">${CONT[k].n}</button>`).join("")}</div>
     <div class="tgrid">${CONT_GOALS.filter(g => g[1] === awCont).map(([id, k, lv, ic, n, d, v, goal]) => {
       const on = !!P.bd[id], G0 = goal(), val = Math.min(v(), G0);
-      const list = /^(cap|city|roll)_/.test(id), tag = list ? "button" : "div";
-      return `<${tag}${list ? ` type="button" data-cgoal="${id}"` : ""} class="tcard${list ? " goalcard" : ""}${on ? "" : " off"}"><span class="rosette">${ic}</span><b>${esc(n)}</b><small>${esc(d)}</small>${on ? `<span class="got">Earned</span>` : `<div class="bar"><i style="width:${G0 ? (val / G0 * 100).toFixed(1) : 0}%"></i></div><small class="num">${val} / ${G0}</small>`}${list ? `<small class="goaltap">☑ Tap for the checklist</small>` : ""}</${tag}>`;
+      return `<div class="tcard${on ? "" : " off"}"><span class="rosette">${ic}</span><b>${esc(n)}</b><small>${esc(d)}</small>${on ? `<span class="got">Earned</span>` : `<div class="bar"><i style="width:${G0 ? (val / G0 * 100).toFixed(1) : 0}%"></i></div><small class="num">${val} / ${G0}</small>`}</div>`;
     }).join("")}</div>`;
 }
 function specialHTML() {
@@ -3899,7 +3862,6 @@ function renderAwards() {
   body.querySelectorAll(".pstamp").forEach(b => b.onclick = () => stampInfo(b.dataset.id));
   body.querySelectorAll(".gcard").forEach(b => b.onclick = () => b.dataset.m ? metalInfo(b.dataset.m) : gemInfo(b.dataset.g));
   body.querySelectorAll("[data-chef]").forEach(b => b.onclick = () => chefInfo(b.dataset.chef));
-  body.querySelectorAll("[data-cgoal]").forEach(b => b.onclick = () => contGoalInfo(b.dataset.cgoal));
 }
 function passportHTML() {
   const list = GEO.filter(c => c.m === awCont).sort((a, b) => a.n.localeCompare(b.n));
@@ -4376,7 +4338,7 @@ function acFinish(title) {
   P.seen.allc = 1;
   if (NTA.cont) {
     P.acCont = P.acCont || {}; const pc = P.acCont[NTA.cont];
-    if (!pc || n > pc.n || (n === pc.n && used < pc.t)) P.acCont[NTA.cont] = { n, of, t: Math.round(used), ids: Object.keys(NTA.found).filter(id => (BY_ID.get(id) || {}).m === NTA.cont).join(",") };
+    if (!pc || n > pc.n || (n === pc.n && used < pc.t)) P.acCont[NTA.cont] = { n, of, t: Math.round(used) };
   } else {
     P.acBest = Math.max(P.acBest || 0, n);
     if (n >= of) P.acFast = Math.min(P.acFast || 1e9, Math.round(used));
@@ -6536,7 +6498,7 @@ if (window.history && history.pushState) {
 }
 
 /* ================= check for updates ================= */
-const APP_VERSION = "atlas-v63";
+const APP_VERSION = "atlas-v62";
 const verNum = v => +((String(v).match(/(\d+)\s*$/) || [0, 0])[1]);
 async function remoteVersion() {
   const res = await fetch("sw.js?check=" + Date.now(), { cache: "no-store" });
