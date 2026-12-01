@@ -1,6 +1,6 @@
 // Atlas Explorers offline support.
 // Change VERSION whenever you upload a new index.html so phones pick up the update.
-const VERSION = "atlas-v62";
+const VERSION = "atlas-v63";
 const CORE = [
   "./",
   "index.html",
