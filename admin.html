@@ -359,6 +359,10 @@ async function loadAccess(flash) {
       <label for="ac-note" style="margin-top:8px;display:block">Note for you (optional, e.g. "nephew" or "tester")</label><input type="text" id="ac-note" maxlength="100" autocomplete="off">
       <p class="msg" id="ac-msg">${esc(flash || "")}</p>
       <button class="btn primary" id="ac-give">Give full version</button></div>
+    <div class="panel"><h2 style="margin-top:0">Keep it free for existing players</h2>
+      <p class="note">Gives the full version to every passport that has signed up so far, so nobody loses games when the free version goes live. Safe to press again: passports that already have it are skipped.</p>
+      <p class="msg" id="ac-allmsg"></p>
+      <button class="btn" id="ac-all">Give everyone who has signed up the full version</button></div>
     <div class="bar"><b>Passports with the full version</b><span class="sp"></span><button class="btn small dark" id="ac-reload">↻ Refresh</button></div>
     <div class="panel" id="ac-list"><p class="note">Loading…</p></div>
     <p class="note" style="color:#c9bb99;margin-top:12px">Changes reach the player the next time they open the game or tap "Check again". This list only covers the website; app players use App Store offer codes or Google Play promo codes.</p>`;
@@ -377,6 +381,26 @@ async function loadAccess(flash) {
       await api(`/access/${encodeURIComponent(who._id)}`, { method: "PATCH", body: JSON.stringify({ fields: { name: { stringValue: String(who.name).slice(0, 16) }, note: { stringValue: note }, at: { integerValue: String(Date.now()) } } }) });
       loadAccess(`${who.name} now has the full version.`);
     } catch (e) { msg.className = "msg err"; msg.textContent = e.status === 403 ? "Firebase said no. Publish the v64 Firestore rules first." : "Couldn't save: " + e.message; b.disabled = false; }
+  };
+  $("#ac-all").onclick = async () => {
+    const b = $("#ac-all"), msg = $("#ac-allmsg"); b.disabled = true; msg.className = "msg"; msg.textContent = "Counting players…";
+    try {
+      const users = await query("", { select: { fields: [{ fieldPath: "name" }] }, from: [{ collectionId: "users" }] });
+      const have = new Set((await query("", { select: { fields: [{ fieldPath: "name" }] }, from: [{ collectionId: "access" }] })).map(x => x._id));
+      const todo = users.filter(u => !have.has(u._id));
+      if (!todo.length) { msg.className = "msg ok"; msg.textContent = `All ${users.length} players already have the full version.`; b.disabled = false; return; }
+      if (!confirm(`Give the full version to ${todo.length} player${todo.length === 1 ? "" : "s"}?`)) { msg.textContent = ""; b.disabled = false; return; }
+      const when = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+      let done = 0, failed = 0;
+      for (const u of todo) {
+        try {
+          await api(`/access/${encodeURIComponent(u._id)}`, { method: "PATCH", body: JSON.stringify({ fields: { name: { stringValue: String(u.name || "?").slice(0, 16) }, note: { stringValue: "Existing player (" + when + ")" }, at: { integerValue: String(Date.now()) } } }) });
+          done++;
+        } catch (e) { failed++; if (e.status === 403) break; }
+        msg.textContent = `Done ${done} of ${todo.length}…`;
+      }
+      loadAccess(failed ? `Gave ${done} players the full version; ${failed} didn't work. Press the button again to retry them.` : `Done: ${done} existing player${done === 1 ? "" : "s"} now have the full version.`);
+    } catch (e) { msg.className = "msg err"; msg.textContent = e.status === 403 ? "Firebase said no. Publish the v64 Firestore rules first." : "Couldn't do it: " + e.message; b.disabled = false; }
   };
   $("#ac-give").onclick = give; $("#ac-user").onkeydown = e => { if (e.key === "Enter") give(); };
   try {
