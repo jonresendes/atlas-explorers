@@ -1781,6 +1781,17 @@ span.off { color: rgba(217,194,145,.55); }
 .oocard.wrong { box-shadow: 0 0 0 4px #F0503C, 0 8px 18px rgba(0,0,0,.35); opacity: 1; }
 .oocard:disabled { cursor: default; color: var(--ink); }
 @media (min-width: 900px) and (min-aspect-ratio: 5/4) { .oocards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ootime { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.ootime .frprog i { background: linear-gradient(90deg, #F0503C, #FFC93C, #22C384); transition: width .2s linear; }
+.ooworth { font-weight: 900; color: var(--gold-soft); font-size: .9rem; min-width: 5.5em; text-align: right; }
+.ooworth b { font-size: 1.15em; }
+.oocluebox { flex: none; display: grid; gap: 4px; }
+.oocluebox:empty { display: none; }
+.ooclue { margin: 0; padding: 6px 12px; border-radius: 12px; background: var(--parch); color: var(--ink); font-weight: 800; font-size: clamp(.82rem, 2vh, .98rem); text-align: center; box-shadow: var(--brassring); }
+.ooclue.new { animation: hcnew 1.2s ease; }
+.oocard.out { opacity: .45; filter: grayscale(.6); }
+.oocard.out .oowhy { color: #B8451F; }
+.progress i.meh { background: var(--gold); }
 /* Memory Match */
 .mmgrid { flex: 1 1 auto; min-height: 0; display: grid; gap: clamp(5px, 1vh, 10px); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); perspective: 900px; }
 .mmgrid.n20 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -2028,7 +2039,9 @@ span.off { color: rgba(217,194,145,.55); }
       <div class="scorebox"><small>Points</small><b class="num" id="oo-score">0</b></div>
     </div>
     <div class="progress" id="oo-prog"></div>
+    <div class="ootime"><div class="frprog"><i id="oo-tbar"></i></div><span class="ooworth" id="oo-worth"></span></div>
     <p class="ooask">Which one doesn't belong?</p>
+    <div class="oocluebox" id="oo-clue" aria-live="polite"></div>
     <div class="oocards" id="oo-cards"></div>
     <div class="ngfeed" id="oo-feed" aria-live="polite"></div>
     <button class="btn ngnext" id="oo-next" type="button" hidden>Next puzzle</button>
@@ -6220,7 +6233,9 @@ const starsRow = n => `<div class="bigstars">${[0, 1, 2].map(i => `<span class="
 function ngFinish(mode, sc, stars, ach, secs, lv = S.level) {
   const key = bestKey(mode, lv), prev = BEST[key], isBest = !prev || sc > prev.score;
   BEST[key] = { score: Math.max(sc, prev ? prev.score : 0), stars: Math.max(stars, prev ? prev.stars : 0), lb: prev && prev.lb }; noteStars(key, stars); LS.set("best", BEST);
-  P.seen[mode] = 1; P.rounds++; P.total += sc; award("first"); if (lv === "hard" && stars === 3) award("expert"); saveP(); checkAll();
+  P.seen[mode] = 1; P.rounds++; P.total += sc; award("first"); if (lv === "hard" && stars === 3) award("expert");
+  if (NEW5.every(m => P.seen[m] || (m === "pindrop" && P.seen.pinrush))) award("newhorizons");
+  saveP(); checkAll();
   sfx("fanfare"); if (stars === 3) confetti();
   lbNote(mode, lv, sc, ach, secs);
   const rk = lbRank(mode, lv, sc);
@@ -6233,6 +6248,41 @@ function ngResults(title, stars, sc, line, again, more = goHome) {
   $("#ng-again").onclick = () => { $("#info").hidden = true; again(); };
   $("#ng-more").onclick = () => { $("#info").hidden = true; more(); };
 }
+
+/* ---- Trophy Room for the new games: badges for right answers, awards for special moments, and special badges ---- */
+BADGE_KEYS.push("bigsmall", "oddone", "memory", "hotcold", "pindrop");
+Object.assign(BADGE_NAMES, { bigsmall: "Size Wise", oddone: "Sharp Eye", memory: "Memory Keeper", hotcold: "Heat Seeker", pindrop: "Pin Pilot" });
+AWARDS.push(
+  ["newhorizons", "🧭", "New Horizons", "Play all five new games: Bigger or Smaller, Odd One Out, Memory Match, Hot & Cold and Pin Drop."],
+  ["hc_lucky", "🎯", "Lucky Guess", "Find the mystery country in Hot & Cold on your very first guess."],
+  ["hc_ice", "🧊", "Ice Breaker", "Find the mystery country in Hot & Cold after a Freezing first guess."],
+  ["hc_heat", "🌡️", "Heatwave", "Find all 3 mysteries in a Hot & Cold round, with 4 guesses or fewer each."],
+  ["hc_noclue", "🕵️", "No Clues Needed", "World Expert: find a Hot & Cold mystery before the first clue appears."],
+  ["pd_pinpoint", "📍", "Pinpoint", "Drop a pin within 25 km of a city or landmark in Pin Drop."],
+  ["pd_world", "🌍", "Pins on Every Continent", "Drop a close pin on all 6 continents in Pin Drop."],
+  ["pd_field", "🚩", "Field of Flags", "Plant 20 flags in one Pin Rush."],
+  ["pd_flawless", "💎", "Flawless Rush", "Plant 10 or more flags in one Pin Rush without a single miss."],
+  ["bs_10", "📏", "Measuring Up", "Get 10 in a row in Bigger or Smaller."],
+  ["bs_25", "🏔️", "Sky High", "Get 25 in a row in Bigger or Smaller."],
+  ["bs_close", "🤏", "Close Call", "Get one right in Bigger or Smaller when the two countries are within 10% of each other's size."],
+  ["bs_unscathed", "❤️", "Not a Scratch", "Get 20 right in Bigger or Smaller without losing a life."],
+  ["oo_sharp", "👁️", "Eagle Eye", "Solve all 10 Odd One Out puzzles on the first try, with no clues."],
+  ["oo_quick", "⚡", "Quick Spotter", "Solve an Odd One Out puzzle on the first try in under 4 seconds."],
+  ["oo_poly", "🗣️", "Polyglot", "Solve 5 Odd One Out language puzzles on the first try."],
+  ["oo_salt", "⚓", "Old Salt", "Solve 5 Odd One Out sea and ocean puzzles on the first try."],
+  ["mm_lucky", "🍀", "Beginner's Luck", "Find a pair on your very first turn in Memory Match."],
+  ["mm_chain", "🔗", "Chain Reaction", "Find 4 pairs in a row without a miss in Memory Match."],
+  ["mm_quick", "⏱️", "Quick Match", "Finish an Explorer board of Memory Match in under 30 seconds."],
+  ["mm_photo", "📷", "Photographic Memory", "World Expert: finish a Memory Match board with 5 wrong turns or fewer."]
+);
+SPECIAL.push(
+  ["globemaster", "🌐", "Globe Master", "Earn 3 stars in both Hot & Cold and Pin Drop.", () => s3("hotcold") && s3("pindrop")],
+  ["surveyor", "📐", "Surveyor", "Earn 3 stars in both Bigger or Smaller and Shape Shifter.", () => s3("bigsmall") && s3("shapes")],
+  ["masterdetective", "🔎", "Master Detective", "Earn 3 stars in both Odd One Out and Mystery Country.", () => s3("oddone") && s3("clues")],
+  ["walkingatlas", "📖", "Walking Atlas", "Earn 3 stars in both Memory Match and Capital Quest.", () => s3("memory") && s3("capitals")],
+  ["grandvoyager", "⛵", "Grand Voyager", "Earn 3 stars in all five new games.", () => ["bigsmall", "oddone", "memory", "hotcold", "pindrop"].every(s3)]
+);
+const NEW5 = ["bigsmall", "oddone", "memory", "hotcold", "pindrop"];
 
 /* ================= Game globe: the 3D globe that Hot & Cold and Pin Drop play on =================
    One globe is shared by both games and moved into whichever game screen is open. It uses the same files as the
@@ -6544,7 +6594,12 @@ function hcEnd(gaveUp) {
   const c = BY_ID.get(m.id), t = ngLL(m.id), R = HC_RULES[HC.lv], n = m.g.length;
   const pts = m.found ? Math.max(100, 1000 - (n - 1) * (HC.lv === "easy" ? 100 : 120)) : 0;
   HC.score += pts; m.pts = pts;
-  if (m.found) onAnswer({ mode: "hotcold", cid: m.id }, true); else { sfx("wrong"); }
+  if (m.found) {
+    onAnswer({ mode: "hotcold", cid: m.id }, true);
+    if (n === 1) award("hc_lucky");
+    if (n > 1 && m.g[0].km > 7500) award("hc_ice");
+    if (HC.lv === "hard" && n <= HC_RULES.hard.every) award("hc_noclue");
+  } else { sfx("wrong"); }
   ggPaint(); if (t) { ggFly(t.lat, t.lng, Math.max(.8, Math.min(1.8, Math.sqrt(c.a) / 900)), 1100); ggRing(t.lat, t.lng, "#FFD23F", 6, 700); }
   $("#hc-score").textContent = HC.score.toLocaleString();
   $("#hc-task").innerHTML = m.found
@@ -6557,6 +6612,7 @@ function hcEnd(gaveUp) {
 function hcNext() { if (!HC.on) return; HC.i++; if (HC.i < HC.list.length) hcLoad(); else hcFinish(); }
 function hcFinish() {
   HC.on = false; ggReset();
+  if (HC.list.every(m => m.found && m.g.length <= 4)) award("hc_heat");
   const found = HC.list.filter(m => m.found).length, max = HC.list.length * 1000, sc = HC.score;
   const stars = sc >= max * .7 ? 3 : sc >= max * .4 ? 2 : sc > 0 ? 1 : 0;
   const best = ngFinish("hotcold", sc, stars, `${found}/${HC.list.length} found`, clockStop());
@@ -6738,7 +6794,11 @@ function pdPlace(lat, lng) {
   PD.score += pts; PD.res.push({ p, km, pts });
   const yours = ggPin(lat, lng, { col: pts >= 700 ? "#22C384" : pts > 0 ? "#FFC93C" : "#E8281E", drop: true, size: .9 });
   sfx(pts >= 700 ? "right" : pts > 0 ? "tap" : "wrong");
-  if (pts >= 700 && c) onAnswer({ mode: "pindrop", cid: c.id }, true);
+  if (pts >= 700 && c) {
+    onAnswer({ mode: "pindrop", cid: c.id }, true);
+    P.pdCont = P.pdCont || {}; P.pdCont[c.m] = 1; if (CONT_KEYS.every(k => P.pdCont[k])) award("pd_world");
+  }
+  if (p.k !== "country" && km <= 25) award("pd_pinpoint");
   setTimeout(() => {
     if (!PD.on) return;
     if (km > 0) {
@@ -6770,6 +6830,8 @@ function pdFinish() {
   let stars, ach, line;
   if (PD.rush) {
     stars = PD.found >= 15 ? 3 : PD.found >= 10 ? 2 : PD.found >= 5 ? 1 : 0;
+    if (PD.found >= 20) award("pd_field");
+    if (PD.found >= 10 && PD.miss === 0) award("pd_flawless");
     ach = `${PD.found} pins`; line = `${PD.found} found · ${PD.miss} missed`;
   } else {
     stars = sc >= 7500 ? 3 : sc >= 5000 ? 2 : sc >= 2500 ? 1 : 0;
@@ -6851,7 +6913,13 @@ function bsAnswer(bigger) {
   $("#bs-feed").innerHTML = `<p class="${ok ? "ok" : "no"}"><b>${ok ? "Yes!" : "Not this time."}</b> ${esc(big.n)} is ${how} ${esc(small.n)}.</p>`;
   $("#bs-score").textContent = BS.score.toLocaleString();
   $("#bs-lives").innerHTML = [0, 1, 2].map(i => `<i class="${i < BS.lives ? "on" : ""}">♥</i>`).join("");
-  if (ok) onAnswer({ mode: "bigsmall", cid: b.id }, true);
+  if (ok) {
+    onAnswer({ mode: "bigsmall", cid: b.id }, true);
+    if (BS.streak >= 10) award("bs_10");
+    if (BS.streak >= 25) award("bs_25");
+    if (r < 1.1) award("bs_close");
+    if (BS.right >= 20 && BS.lives === 3) award("bs_unscathed");
+  }
   $("#bs-next").hidden = false; $("#bs-next").textContent = BS.lives > 0 && BS.n < 60 ? "Next country" : "See my results";
 }
 function bsNext() {
@@ -6942,34 +7010,91 @@ function startOddOne() {
   sfx("go"); H.on = false; clockStart();
   const used = new Set(), list = [];
   for (let t = 0; list.length < OO.n && t < 60; t++) { const q = ooMake(S.level, used); if (q) { list.push(q); q.four.forEach(id => used.add(id)); if (used.size > GEO.length - 40) used.clear(); } }
-  Object.assign(OO, { on: true, i: 0, score: 0, right: 0, list, busy: false, streak: 0, lv: S.level });
+  Object.assign(OO, { on: true, i: 0, score: 0, right: 0, list, busy: false, streak: 0, clean: 0, secs: 0, lv: S.level });
   show("s-oo"); ooShow();
 }
+/* Points: 150 on the first try, 90 on the second and 45 on the third, and each counts down with time
+   (to 40% of it after 40 seconds). Each of the first 2 wrong guesses brings a clue. */
+const OO_BASE = [150, 90, 45], OO_SLOW = 40;
+const ooWorth = (tries, secs) => Math.round(OO_BASE[tries] * (1 - .6 * Math.min(1, secs / OO_SLOW)));
+/* Two clues for each kind of link: a nudge, then a stronger hint */
+function ooClue(q, k) {
+  const p = q.p;
+  const C = {
+    cont: ["🌍 Think about where in the world they are.", "🗺️ Look at which continent each one is in."],
+    sub: ["🌍 Think about where in the world they are.", `🗺️ Three of them are in the same region: ${esc(p.key)}.`],
+    flag: ["🚩 Look closely at the flags.", `🎨 Three of the flags have <b>${COL_NAME[p.key] || ""}</b> on them.`],
+    ll: ["🌊 Think about the sea.", "⛰️ Which ones have no coast at all?"],
+    coast: ["🌊 Think about the sea.", "⛰️ Three of them have a coast. Which one doesn't?"],
+    island: ["🤝 Think about their neighbours.", "🏝️ Three of them have no land borders with any other country."],
+    sea: ["🌊 Think about the water along their coasts.", `🌊 Three of them have a coast on <b>${esc(SEA_NAME[p.key] || "")}</b>.`],
+    lang: ["🗣️ Think about the languages people speak.", `🗣️ Three of them have <b>${esc(p.key)}</b> as an official language.`],
+    hemi: ["🌐 Think about the equator.", `🌐 Three of them are ${p.key === "N" ? "north" : "south"} of the equator.`],
+    euro: ["💰 Think about money.", "💶 Three of them use the same currency."],
+    bor: ["🤝 Think about their neighbours.", `🤝 Three of them share a border with <b>${esc(p.fam === "bor" ? cName(p.key) : "")}</b>.`]
+  };
+  return (C[p.fam] || ["🤔 Look for something three of them share.", "🤔 Look for something three of them share."])[k];
+}
 function ooShow() {
-  const q = OO.list[OO.i]; OO.busy = false; OO.t0 = performance.now();
+  const q = OO.list[OO.i]; OO.busy = false; OO.t0 = performance.now(); q.tries = 0;
   $("#oo-qn").textContent = `Puzzle ${OO.i + 1} of ${OO.list.length}`;
   $("#oo-score").textContent = OO.score.toLocaleString();
-  $("#oo-prog").innerHTML = OO.list.map((x, k) => `<i class="${k < OO.i ? (x.ok ? "ok" : "no") : k === OO.i ? "now" : ""}"></i>`).join("");
-  $("#oo-feed").innerHTML = ""; $("#oo-next").hidden = true;
+  $("#oo-prog").innerHTML = OO.list.map((x, k) => `<i class="${k < OO.i ? (x.ok ? (x.tries ? "meh" : "ok") : "no") : k === OO.i ? "now" : ""}"></i>`).join("");
+  $("#oo-feed").innerHTML = ""; $("#oo-next").hidden = true; $("#oo-clue").innerHTML = "";
   $("#oo-cards").innerHTML = q.four.map(id => { const c = BY_ID.get(id);
     return `<button class="oocard" data-id="${id}" type="button"><span class="oofl">${flagImg(c)}</span><b>${esc(c.n)}</b><small class="oowhy"></small></button>`; }).join("");
   $("#oo-cards").querySelectorAll(".oocard").forEach(b => safeTap(b, () => ooAnswer(b.dataset.id)));
+  ooTick();
+}
+/* The points still on offer, counting down while the player thinks (the clock stops behind pop-ups) */
+function ooTick() {
+  clearInterval(OO.timer); let last = performance.now(); OO.secs = 0;
+  const draw = () => { const q = OO.list[OO.i], w = ooWorth(q.tries, OO.secs);
+    $("#oo-worth").innerHTML = `Worth <b class="num">${w}</b>`; $("#oo-tbar").style.width = (100 * (1 - Math.min(1, OO.secs / OO_SLOW))).toFixed(1) + "%"; };
+  draw();
+  OO.timer = setInterval(() => {
+    const now = performance.now(), dt = (now - last) / 1000; last = now;
+    if (!OO.on || OO.busy) return clearInterval(OO.timer);
+    if (!$("#info").hidden || document.hidden || $("#s-oo").hidden) return;
+    OO.secs += dt; draw();
+  }, 200);
 }
 function ooAnswer(id) {
-  if (OO.busy || !OO.on) return; OO.busy = true;
-  const q = OO.list[OO.i], ok = id === q.odd, odd = BY_ID.get(q.odd), secs = (performance.now() - OO.t0) / 1000;
+  if (OO.busy || !OO.on) return;
+  const q = OO.list[OO.i], ok = id === q.odd, odd = BY_ID.get(q.odd);
+  const card = $(`#oo-cards .oocard[data-id="${id}"]`);
+  if (!ok && q.tries < 2) {
+    // a wrong guess: that card is out, a clue appears, and the puzzle is worth less
+    q.tries++; sfx("wrong"); buzz(50); OO.streak = 0;
+    card.disabled = true; card.classList.add("out"); card.querySelector(".oowhy").textContent = "✗ Not this one";
+    $("#oo-clue").innerHTML = [...Array(q.tries).keys()].map(k => `<p class="ooclue${k === q.tries - 1 ? " new" : ""}">${ooClue(q, k)}</p>`).join("");
+    $("#oo-feed").innerHTML = `<p class="no">Not that one. ${q.tries === 1 ? "Here's a clue." : "Here's a stronger clue. Last try!"}</p>`;
+    return;
+  }
+  OO.busy = true; clearInterval(OO.timer);
   q.ok = ok;
-  if (ok) { OO.right++; OO.streak++; const pts = 100 + Math.max(0, Math.round(50 - secs * 3)) + (OO.streak >= 3 ? 25 : 0); OO.score += pts; sfx("right"); }
-  else { OO.streak = 0; sfx("wrong"); buzz(60); }
+  if (ok) {
+    const pts = ooWorth(q.tries, OO.secs) + (q.tries === 0 && OO.streak >= 2 ? 25 : 0);
+    OO.right++; OO.score += pts; q.pts = pts; sfx("right");
+    if (q.tries === 0) {
+      OO.streak++; OO.clean = (OO.clean || 0) + 1;
+      if (OO.secs < 4) award("oo_quick");
+      P.ooFam = P.ooFam || {}; P.ooFam[q.p.fam] = (P.ooFam[q.p.fam] || 0) + 1;
+      if ((P.ooFam.lang || 0) >= 5) award("oo_poly");
+      if ((P.ooFam.sea || 0) >= 5) award("oo_salt");
+    }
+    onAnswer({ mode: "oddone", cid: q.odd }, true);
+  } else { OO.streak = 0; sfx("wrong"); buzz(60); }
   $("#oo-score").textContent = OO.score.toLocaleString();
+  $("#oo-worth").innerHTML = ok ? `<b class="num">+${q.pts}</b>` : "+0";
   $("#oo-cards").querySelectorAll(".oocard").forEach(b => {
-    b.disabled = true; const c = BY_ID.get(b.dataset.id), v = q.p.t(c);
+    b.disabled = true;
     b.classList.add(b.dataset.id === q.odd ? "odd" : "same"); if (b.dataset.id === id && !ok) b.classList.add("wrong");
     b.querySelector(".oowhy").textContent = b.dataset.id === q.odd ? "Odd one out" : "✓";
   });
-  $("#oo-feed").innerHTML = `<p class="${ok ? "ok" : "no"}"><b>${ok ? "Yes! " : `It's ${esc(odd.n)}. `}</b>${esc(ooWhy(q))}</p>`;
+  $("#oo-clue").innerHTML = "";
+  $("#oo-feed").innerHTML = `<p class="${ok ? "ok" : "no"}"><b>${ok ? (q.tries ? "Got it! " : "Yes! ") : `It's ${esc(odd.n)}. `}</b>${esc(ooWhy(q))}</p>`;
   $("#oo-next").hidden = false; $("#oo-next").textContent = OO.i + 1 < OO.list.length ? "Next puzzle" : "See my results";
-  if (ok) onAnswer({ mode: "oddone", cid: q.odd }, true);
 }
 /* "Kenya, Ghana and Peru all have green on their flag. Japan has no green on its flag." */
 function ooWhy(q) {
@@ -6980,15 +7105,18 @@ function ooWhy(q) {
 function ooNext() { if (!OO.on) return; OO.i++; if (OO.i < OO.list.length) ooShow(); else ooFinish(); }
 function ooFinish() {
   OO.on = false;
-  const n = OO.list.length, stars = OO.right >= n - 1 ? 3 : OO.right >= n * .7 ? 2 : OO.right >= n / 2 ? 1 : 0;
+  const n = OO.list.length, max = n * OO_BASE[0], sc = OO.score;
+  const stars = sc >= max * .65 ? 3 : sc >= max * .42 ? 2 : sc >= max * .2 ? 1 : 0;
+  const clean = OO.list.filter(q => q.ok && !q.tries).length;
+  if (clean === n) award("oo_sharp");
   const best = ngFinish("oddone", OO.score, stars, `${OO.right}/${n} right`, clockStop());
-  ngResults("Puzzles complete!", stars, OO.score, `${OO.right} of ${n} right${best && OO.score ? " · New best!" : ""}`, startOddOne);
+  ngResults("Puzzles complete!", stars, OO.score, `${OO.right} of ${n} solved · ${clean} on the first try${best && OO.score ? " · New best!" : ""}`, startOddOne);
 }
 function ooPause() {
   if (!OO.on) return goHome();
   showInfo(`<h2>Paused</h2><p>Puzzle ${OO.i + 1} of ${OO.list.length} · ${OO.score.toLocaleString()} points</p>
     <button class="btn" id="info-close">Resume</button><button class="btn danger" id="oo-quit">Quit to games</button>`);
-  $("#oo-quit").onclick = () => { $("#info").hidden = true; OO.on = false; goHome(); };
+  $("#oo-quit").onclick = () => { $("#info").hidden = true; OO.on = false; clearInterval(OO.timer); goHome(); };
 }
 
 /* ================= Memory Match: flip two cards and find the pairs =================
@@ -7041,7 +7169,7 @@ function startMemory() {
   sfx("go"); H.on = false; clockStart();
   const lv = S.level, pairs = mmDeal(lv);
   const cards = shuffle(pairs.flatMap((p, i) => p.cards.map(f => ({ pair: i, ...f }))));
-  Object.assign(MM, { on: true, lv, pairs: pairs.length, list: pairs, cards, open: [], done: 0, moves: 0, miss: 0, busy: false, t0: performance.now() });
+  Object.assign(MM, { run: 0, on: true, lv, pairs: pairs.length, list: pairs, cards, open: [], done: 0, moves: 0, miss: 0, busy: false, t0: performance.now() });
   show("s-mm");
   const grid = $("#mm-grid"); grid.className = "mmgrid n" + cards.length;
   grid.innerHTML = cards.map((c, i) => `<button class="mmcard" data-i="${i}" type="button" aria-label="Card ${i + 1}"><span class="mmin"><span class="mmback" aria-hidden="true"></span><span class="mmface ${c.cls}">${c.html}</span></span></button>`).join("");
@@ -7061,14 +7189,16 @@ function mmFlip(i) {
   MM.moves++; const [a, b] = MM.open, A = MM.cards[a], B = MM.cards[b];
   const ea = $(`#mm-grid .mmcard[data-i="${a}"]`), eb = el;
   if (A.pair === B.pair) {
-    MM.done++; MM.open = []; sfx("right");
+    MM.done++; MM.open = []; sfx("right"); MM.run = (MM.run || 0) + 1;
+    if (MM.moves === 1) award("mm_lucky");
+    if (MM.run >= 4) award("mm_chain");
     [ea, eb].forEach(x => x.classList.add("got"));
     const p = MM.list[A.pair];
     $("#mm-feed").innerHTML = `<span class="ok">✓ ${flagImg(p.c, "fsm")} <b>${esc(p.c.n)}</b> · ${mmSay(p)}</span>`;
     onAnswer({ mode: "memory", cid: p.c.id }, true);
     if (MM.done === MM.pairs) setTimeout(mmFinish, 700);
   } else {
-    MM.miss++; MM.busy = true;
+    MM.miss++; MM.busy = true; MM.run = 0;
     setTimeout(() => { ea.classList.remove("up"); eb.classList.remove("up"); MM.open = []; MM.busy = false; }, 900);
   }
   mmHud();
@@ -7082,6 +7212,8 @@ function mmFinish() {
   const secs = clockStop(), n = MM.pairs, miss = MM.miss;
   const sc = n * 100 + Math.max(0, n * 3 - miss) * 30 + Math.max(0, Math.round((n * 9 - secs) * 4));
   const stars = miss <= n ? 3 : miss <= n * 2 ? 2 : 1;
+  if (MM.lv === "easy" && secs < 30) award("mm_quick");
+  if (MM.lv === "hard" && miss <= 5) award("mm_photo");
   const best = ngFinish("memory", sc, stars, `${n} pairs, ${MM.moves} turns`, secs);
   ngResults("All pairs found!", stars, sc, `${MM.moves} turns · ${fmtSecs(secs)}${best ? " · New best!" : ""}`, startMemory);
 }
@@ -7897,7 +8029,7 @@ if (window.history && history.pushState) {
 }
 
 /* ================= check for updates ================= */
-const APP_VERSION = "atlas-v66";
+const APP_VERSION = "atlas-v67";
 const verNum = v => +((String(v).match(/(\d+)\s*$/) || [0, 0])[1]);
 async function remoteVersion() {
   const res = await fetch("sw.js?check=" + Date.now(), { cache: "no-store" });
