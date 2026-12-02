@@ -87,6 +87,7 @@ th { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color:
     <button class="btn dark on" data-tab="reports">Bug reports</button>
     <button class="btn dark" data-tab="usage">Players &amp; usage</button>
     <button class="btn dark" data-tab="boards">Leaderboards</button>
+    <button class="btn dark" data-tab="access">Full access</button>
   </nav>
   <div class="who" id="who" hidden><span id="who-email"></span><button class="btn small dark" id="signout">Sign out</button></div>
 </header>
@@ -188,7 +189,7 @@ async function start() {
 }
 function show(tab) {
   A.tab = tab; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  ({ reports: loadReports, usage: loadUsage, boards: loadBoards })[tab]();
+  ({ reports: loadReports, usage: loadUsage, boards: loadBoards, access: loadAccess })[tab]();
 }
 
 /* ---------- bug reports ---------- */
@@ -344,6 +345,46 @@ async function loadBoards() {
       try { await api(`/boards/${g}_${lv}/players/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE" }); loadBoards(); } catch (e) { alert("Couldn't remove it: " + e.message); }
     });
   } catch (e) { $("#blist").innerHTML = `<p>Couldn't load: ${esc(e.message)}</p>`; }
+}
+
+/* ---------- full access list (v64) ----------
+   access/{uid} = { name, note, at }. A passport listed here gets the full version of the game on the website.
+   Players are found by their sign-in username (users/{uid}.name). */
+async function loadAccess(flash) {
+  $("#main").innerHTML = `<div class="panel"><h2 style="margin-top:0">Give a passport the full version</h2>
+      <p class="note">Type the player's <b>username</b> (what they sign in with, not the name on their passport). They need to have signed in to the game at least once.</p>
+      <label for="ac-user">Username</label><input type="text" id="ac-user" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="ac-note" style="margin-top:8px;display:block">Note for you (optional, e.g. "nephew" or "tester")</label><input type="text" id="ac-note" maxlength="100" autocomplete="off">
+      <p class="msg" id="ac-msg">${esc(flash || "")}</p>
+      <button class="btn primary" id="ac-give">Give full version</button></div>
+    <div class="bar"><b>Passports with the full version</b><span class="sp"></span><button class="btn small dark" id="ac-reload">↻ Refresh</button></div>
+    <div class="panel" id="ac-list"><p class="note">Loading…</p></div>
+    <p class="note" style="color:#c9bb99;margin-top:12px">Changes reach the player the next time they open the game or tap "Check again". This list only covers the website; app players use App Store offer codes or Google Play promo codes.</p>`;
+  $("#ac-reload").onclick = () => loadAccess();
+  $("#ac-msg").className = "msg ok";
+  const give = async () => {
+    const u = $("#ac-user").value.trim(), note = $("#ac-note").value.trim().slice(0, 100), msg = $("#ac-msg"), b = $("#ac-give");
+    msg.className = "msg err"; msg.textContent = "";
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(u)) { msg.textContent = "Usernames are 3 to 16 letters, numbers or underscores."; return; }
+    b.disabled = true; msg.className = "msg"; msg.textContent = "Looking for " + u + "…";
+    try {
+      const users = await query("", { select: { fields: [{ fieldPath: "name" }] }, from: [{ collectionId: "users" }] });
+      const hit = users.filter(x => String(x.name || "").toLowerCase() === u.toLowerCase());
+      if (!hit.length) { msg.className = "msg err"; msg.textContent = `No player called ${u} has saved progress yet. Ask them to sign in to the game once, then try again.`; b.disabled = false; return; }
+      const who = hit[0];
+      await api(`/access/${encodeURIComponent(who._id)}`, { method: "PATCH", body: JSON.stringify({ fields: { name: { stringValue: String(who.name).slice(0, 16) }, note: { stringValue: note }, at: { integerValue: String(Date.now()) } } }) });
+      loadAccess(`${who.name} now has the full version.`);
+    } catch (e) { msg.className = "msg err"; msg.textContent = e.status === 403 ? "Firebase said no. Publish the v64 Firestore rules first." : "Couldn't save: " + e.message; b.disabled = false; }
+  };
+  $("#ac-give").onclick = give; $("#ac-user").onkeydown = e => { if (e.key === "Enter") give(); };
+  try {
+    const rows = await query("", { from: [{ collectionId: "access" }], orderBy: [{ field: { fieldPath: "at" }, direction: "DESCENDING" }], limit: 500 });
+    $("#ac-list").innerHTML = rows.length ? `<table><tr><th>Username</th><th>Note</th><th>Given</th><th></th></tr>${rows.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${esc(r.note || "")}</td><td>${r.at ? new Date(r.at).toLocaleDateString() : ""}</td><td><button class="btn small danger" data-rm="${esc(r._id)}" data-n="${esc(r.name)}">Remove</button></td></tr>`).join("")}</table>` : `<p class="note">No one has the full version yet.</p>`;
+    document.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+      if (!confirm(`Take the full version away from ${b.dataset.n}?`)) return;
+      try { await api(`/access/${encodeURIComponent(b.dataset.rm)}`, { method: "DELETE" }); loadAccess(`${b.dataset.n} is back to the free version.`); } catch (e) { alert("Couldn't remove it: " + e.message); }
+    });
+  } catch (e) { $("#ac-list").innerHTML = `<p>Couldn't load: ${esc(e.status === 403 ? "Firebase said no. Publish the v64 Firestore rules first." : e.message)}</p>`; }
 }
 
 /* ---------- start ---------- */

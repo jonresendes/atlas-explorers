@@ -1497,6 +1497,19 @@ span.off { color: rgba(217,194,145,.55); }
 .gsec::after { background: linear-gradient(90deg, rgba(244,210,122,.6), transparent); }
 .gtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
 .gtile { display: grid; justify-items: center; align-content: start; gap: 5px; text-align: center; color: var(--cream); padding: 0; }
+.glock { position: absolute; top: -4px; right: -4px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .78rem; background: var(--ink, #14305E); border: 2px solid var(--gold-soft, #E8C77A); box-shadow: 0 2px 5px rgba(0,0,0,.4); }
+.gtile.locked .gimg img { filter: grayscale(.55) brightness(.8) drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
+.gtile.locked b { opacity: .8; }
+.gfree { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); white-space: nowrap; font-style: normal; font-size: .62rem; font-weight: 900; padding: 2px 7px; border-radius: 99px; background: var(--gold, #E3B04B); color: var(--ink, #14305E); border: 1.5px solid var(--ink, #14305E); }
+#lv-hard.locked .nm::before { content: "🔒 "; }
+.favgrid button.locked img { filter: grayscale(.55) brightness(.85); }
+.fullv { text-align: left; }
+.fullv h2 { text-align: center; margin: 4px 0 6px; }
+.fullv-ico { text-align: center; font-size: 2.4rem; line-height: 1; }
+.fullv ul { padding-left: 18px; margin: 8px 0; }
+.fullv li { margin: 4px 0; }
+.tag.fulltag { background: var(--gold, #E3B04B); color: var(--ink, #14305E); }
+.pnform { margin-bottom: 4px; }
 .gtile .gimg { position: relative; width: 100%; aspect-ratio: 1; display: block; transition: transform .15s; }
 .gtile .gimg img { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 8px rgba(0,0,0,.45)); }
 .gtile:hover .gimg { transform: translateY(-3px); }
@@ -2193,15 +2206,17 @@ const bestKey = (m, lv = S.level) => m + "_" + lv;
 const starStr = n => [0, 1, 2].map(i => i < n ? "★" : `<span class="off">★</span>`).join("");
 
 function renderMenu() {
+  levelGuard(); pnSync();
+  $("#lv-hard").classList.toggle("locked", !FULL_ON());
   $("#lv-easy").setAttribute("aria-pressed", S.level === "easy");
   $("#lv-hard").setAttribute("aria-pressed", S.level === "hard");
   renderVehicles();
   const total = Object.entries(BEST).filter(([k]) => MENU_TILES.includes(k.split("_")[0])).reduce((s, [, b]) => s + (b.stars || 0), 0);
   $("#totalstars").textContent = `★ ${total} of ${MAX_STARS}`;
-  try { const me = plMe(), pass = me ? passFor(me) : passGuest(); $("#m-name").textContent = me ? me.name : "Guest"; $("#m-flag").innerHTML = flagImg(BY_ID.get(pass.cc)); $("#passport").style.setProperty("--cov", pass.cov); } catch (e) {}
+  try { const me = plMe(), pass = me ? passFor(me) : passGuest(); $("#m-name").textContent = plShow(me); $("#m-flag").innerHTML = flagImg(BY_ID.get(pass.cc)); $("#passport").style.setProperty("--cov", pass.cov); } catch (e) {}
   $("#totalstars").setAttribute("aria-label", `${total} of ${MAX_STARS} stars collected`);
   $("#tagline").textContent = S.level === "easy" ? `${EASY.size} famous countries to visit` : `All ${GEO.length} countries to visit`;
-  const who = (() => { try { const m = plMe(); return m && m.name; } catch (e) { return null; } })();
+  const who = (() => { try { const m = plMe(); return m && plShow(m); } catch (e) { return null; } })();
   if (who) $("#tagline").textContent = `${who}'s passport · ` + $("#tagline").textContent;
 }
 
@@ -2242,18 +2257,22 @@ let curCat = null;
 const TRIP_GAMES = ["flags", "capitals", "shapes", "clues", "flagrun", "maphunt", "cappin", "neighbours", "hop", "puzzle", "quick", "languages", "animals", "landmarks", "cities", "allc", "mix"];
 const gameName = g => g === "h2h" ? "Head-to-Head" : MODES[g].name;
 const gameBlurb = g => g === "h2h" ? "Teams take turns or play quiz-show style." : MODES[g].blurb;
-function tripPick() {
-  const tp = P.trip || {};
-  if (tp.mode === "fav" && TRIP_GAMES.includes(tp.fav)) return { g: tp.fav, fav: true };
+function tripDaily() {
   // a new trip every day, different for each player
   const d = new Date(), seed = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${CL.active || "guest"}`;
   let h = 0; for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return { g: TRIP_GAMES[h % TRIP_GAMES.length], fav: false };
+  return TRIP_GAMES[h % TRIP_GAMES.length];
+}
+function tripPick() {
+  const tp = P.trip || {};
+  // a favourite only replaces the daily trip if the player can play it any day
+  if (tp.mode === "fav" && TRIP_GAMES.includes(tp.fav) && (FULL_ON() || FREE_GAMES.includes(tp.fav))) return { g: tp.fav, fav: true };
+  return { g: tripDaily(), fav: false };
 }
 function renderTrip() {
   const { g, fav } = tripPick(), b = BEST[bestKey(g)] || {};
   $("#trip").innerHTML = `<svg class="triprose" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46"/><circle r="40" stroke-dasharray="2 3"/><path d="M0-46L6-6 46 0 6 6 0 46-6 6-46 0-6-6z"/></svg>
-    <div class="tripin"><span class="tripkick">${fav ? "Your favourite trip" : "Today's trip"}</span><h2>${esc(gameName(g))}</h2><p>${esc(gameBlurb(g))}</p>
+    <div class="tripin"><span class="tripkick">${fav ? "Your favourite trip" : freeToday(g) ? "Today's trip · free today" : "Today's trip"}</span><h2>${esc(gameName(g))}</h2><p>${esc(gameBlurb(g))}</p>
       <div class="tripact"><button class="tripgo" data-mode="${g}" type="button">▶ Set sail</button>${b.stars ? `<span class="tripst">${starStr(b.stars)}</span>` : ""}</div>
 </div>
     <button class="tripico" data-mode="${g}" type="button" aria-label="Play ${esc(gameName(g))}">${gameIcon(g)}</button>
@@ -2261,9 +2280,9 @@ function renderTrip() {
 }
 function pickFavourite() {
   showInfo(`<h2>Pick your favourite</h2><p class="note">It'll be your trip on the menu every day.</p>
-    <div class="favgrid">${TRIP_GAMES.map(g => `<button type="button" data-fav="${g}" class="${(P.trip || {}).fav === g ? "on" : ""}">${gameIcon(g)}<span>${esc(gameName(g))}</span></button>`).join("")}</div>
+    <div class="favgrid">${TRIP_GAMES.map(g => `<button type="button" data-fav="${g}" class="${(P.trip || {}).fav === g ? "on" : ""}${FULL_ON() || FREE_GAMES.includes(g) ? "" : " locked"}">${gameIcon(g)}<span>${FULL_ON() || FREE_GAMES.includes(g) ? "" : "🔒 "}${esc(gameName(g))}</span></button>`).join("")}</div>
     <div class="cc-actions"><button class="btn ghost" id="info-close" type="button">Cancel</button></div>`);
-  $("#info-in").querySelectorAll("[data-fav]").forEach(b => b.onclick = () => { P.trip = { mode: "fav", fav: b.dataset.fav }; saveP(); sfx("unlock"); $("#info").hidden = true; renderMenu(); });
+  $("#info-in").querySelectorAll("[data-fav]").forEach(b => b.onclick = () => { if (!FULL_ON() && !FREE_GAMES.includes(b.dataset.fav)) return fullSheet(b.dataset.fav); P.trip = { mode: "fav", fav: b.dataset.fav }; saveP(); sfx("unlock"); $("#info").hidden = true; renderMenu(); });
 }
 function renderVehicles() {
   renderTrip();
@@ -2271,7 +2290,8 @@ function renderVehicles() {
   $("#cases").className = "cases gamegrid";
   $("#cases").innerHTML = CATS.map(cat => `<h3 class="gsec">${esc(cat.h || cat.n)}</h3><div class="gtiles">${cat.games.map(g => {
     const b = BEST[bestKey(g)] || {};
-    return `<button class="gtile" data-mode="${g}" type="button" aria-label="${esc(gameName(g))}${b.stars ? `, ${b.stars} of 3 stars` : ""}"><span class="gimg">${gameIcon(g)}${g === fav ? `<i class="gfav" aria-hidden="true">★</i>` : ""}</span><b>${esc(gameName(g))}</b>${g === "h2h" ? `<span class="gst">Two players</span>` : `<span class="gst">${starStr(b.stars || 0)}</span>`}</button>`;
+    const lk = !canPlay(g), ft = freeToday(g);
+    return `<button class="gtile${lk ? " locked" : ""}" data-mode="${g}" type="button" aria-label="${esc(gameName(g))}${lk ? ", full version" : ft ? ", free today" : ""}${b.stars ? `, ${b.stars} of 3 stars` : ""}"><span class="gimg">${gameIcon(g)}${g === fav ? `<i class="gfav" aria-hidden="true">★</i>` : ""}${lk ? `<i class="glock" aria-hidden="true">🔒</i>` : ""}${ft ? `<i class="gfree" aria-hidden="true">Free today</i>` : ""}</span><b>${esc(gameName(g))}</b>${g === "h2h" ? `<span class="gst">Two players</span>` : `<span class="gst">${starStr(b.stars || 0)}</span>`}</button>`;
   }).join("")}</div>`).join("");
 }
 
@@ -3995,7 +4015,7 @@ function renderH2HSetup() {
       ${H.style === "turns" ? `<div class="rowx"><h3>Questions in a row<small class="subh">before passing the device</small></h3><div class="seg" id="h2h-block"></div></div>` : ""}
       <div class="rowx"><h3>Level</h3><div class="seg" id="h2h-level"></div></div></div>`;
   const keepNames = () => { for (let i = 0; i < H.n; i++) { const el = $("#h2h-name-" + i); if (el) { const v = el.value.trim().slice(0, 16); H.names[i] = v && !badWord(v) ? v : TEAM_PRESETS[i][0]; } } saveH(); };
-  $("#cg-host-btn").onclick = () => { sfx("tap"); openClassGame("host"); };
+  $("#cg-host-btn").onclick = () => { if (!FULL_ON()) return fullSheet("host"); sfx("tap"); openClassGame("host"); };
   $("#cg-join-btn").onclick = () => { sfx("tap"); openClassGame("player"); };
   $("#cg-remote-btn").onclick = () => { sfx("tap"); openClassGame("remote"); };
   $("#h2h-body").querySelectorAll("[data-team]").forEach(b => b.onclick = () => { keepNames(); sfx("tap"); teamEditor(+b.dataset.team); });
@@ -4005,7 +4025,7 @@ function renderH2HSetup() {
   $("#h2h-body").querySelectorAll(".gamechips button").forEach(b => b.onclick = () => { keepNames(); H.mode = b.dataset.k; sfx("tap"); renderH2HSetup(); });
   seg($("#h2h-len"), lens, lens.map(String), cur, v => { keepNames(); if (H.style === "turns") H.per = +v; else H.total = +v; renderH2HSetup(); });
   if ($("#h2h-block")) seg($("#h2h-block"), [1, 3, 5, 0], ["1", "3", "5", "All"], H.block, v => { keepNames(); H.block = +v; renderH2HSetup(); });
-  seg($("#h2h-level"), ["easy", "hard"], ["Explorer", "Expert"], S.level, v => { keepNames(); S.level = v; saveS(); renderH2HSetup(); });
+  seg($("#h2h-level"), ["easy", "hard"], ["Explorer", FULL_ON() ? "Expert" : "🔒 Expert"], S.level, v => { keepNames(); if (v === "hard" && !FULL_ON()) return fullSheet("hard"); S.level = v; saveS(); renderH2HSetup(); });
   H._keep = keepNames;
 }
 /* Choose one team's colour and name */
@@ -4597,7 +4617,7 @@ const GV_SRI = "sha384-kXChwx3Glgv0eeoVcJzpbXH48iCT2OcdtvIbzeJNfLuu5JWEoYHdQ/oZf
 try { fetch("dist/globe-view.js", { method: "HEAD" }).then(r => { GV.avail = !!r.ok; if (GV.avail && !$("#s-map").hidden) gvSwitch(); }).catch(() => {}); } catch (e) {}
 function gvSwitch() {
   const el = $("#mx-view"); el.hidden = !GV.avail; if (!GV.avail) return;
-  seg(el, ["flat", "globe"], ["🗺️ Flat map", "🌍 3D globe"], GV.on ? "globe" : "flat", v => gvShow(v === "globe"));
+  seg(el, ["flat", "globe"], ["🗺️ Flat map", FULL_ON() ? "🌍 3D globe" : "🔒 3D globe"], GV.on ? "globe" : "flat", v => { if (v === "globe" && !FULL_ON()) { gvShow(false); return fullSheet("globe"); } gvShow(v === "globe"); });
 }
 function gvLoad() {
   if (GV.loading) return GV.loading;
@@ -4609,7 +4629,7 @@ function gvLoad() {
     .then(api => { if (api && api.pause) GV.api = api; return GV.api; });
 }
 function gvShow(on) {
-  GV.on = !!on && GV.avail;
+  GV.on = !!on && GV.avail && FULL_ON();
   $("#mx-chips").hidden = GV.on; $("#s-map .mxmain").hidden = GV.on; $("#mx-globe").hidden = !GV.on;
   $("#mx-title").textContent = GV.on ? "Globe View" : EX.map === "WORLD" ? "World Map" : CONT[EX.map].n;
   gvSwitch();
@@ -4977,7 +4997,7 @@ function renderSettings() {
   $("#set-full").setAttribute("aria-checked", !!S.full);
   seg($("#set-timer"), ["off", "relaxed", "normal", "speedy"], ["Off", "20s", "12s", "7s"], S.timer, v => { S.timer = v; saveS(); renderSettings(); });
   seg($("#set-qcount"), [5, 10, 15, 20], ["5", "10", "15", "20"], S.qcount, v => { S.qcount = +v; saveS(); renderSettings(); });
-  seg($("#set-level"), ["easy", "hard"], ["Explorer", "Expert"], S.level, v => { S.level = v; saveS(); renderSettings(); });
+  seg($("#set-level"), ["easy", "hard"], ["Explorer", FULL_ON() ? "Expert" : "🔒 Expert"], S.level, v => { if (v === "hard" && !FULL_ON()) return fullSheet("hard"); S.level = v; saveS(); renderSettings(); });
 }
 function openPage(id, from) {
   returnTo = from || "s-menu";
@@ -5861,7 +5881,7 @@ function openPrivacy() {
   showInfo(`<div class="privacy"><h2>Privacy &amp; safety</h2>
     <h3>What the game keeps</h3>
     <ul><li><b>On this device:</b> scores, stars, stamps, badges and settings.</li>
-    <li><b>Online, only for signed-in players:</b> the player name, the password (kept by Google's Firebase sign-in, never by the game), progress, and the chosen passport. Player names aren't email addresses, and no real names, ages or locations are asked for.</li>
+    <li><b>Online, only for signed-in players:</b> the username, the password (kept by Google's Firebase sign-in, never by the game), progress, the chosen passport and the name on it, and whether the passport has the full version. Usernames aren't email addresses. The passport asks only for a first name or nickname, which is kept in the player's own saved progress and never shown to other players. No ages or locations are asked for.</li>
     <li><b>Seen by other players:</b> only the leaderboard name tag (up to 6 characters), the score, what was achieved and how long it took.</li></ul>
     <h3>Bug reports and usage counts</h3>
     <ul><li><b>Bug reports</b> are only sent when you tap Send. They hold what you wrote, the picture of the screen if you chose to add one, the game version, the page you were on, and the type of device and browser.</li>
@@ -5871,9 +5891,9 @@ function openPrivacy() {
     <ul><li>No ads, no in-app purchases, no advertising or tracking across other apps and websites, no chat between players.</li></ul>
     <h3>Voice answers</h3>
     <p>Voice answers are optional. The microphone is only on while a 🎤 is lit. What is said is turned into words by the browser's own speech service (for example Google in Chrome, Apple in Safari), not stored by the game.</p>
-    ${me ? `<h3>${esc(me.name)}'s player</h3>
+    ${me ? `<h3>${esc(plShow(me))}'s player</h3>
     <div class="row prow"><span class="lbl">Show me on the online leaderboard<span class="sub">Others see your name tag and scores</span></span><button class="switch" role="switch" id="pv-lb" aria-checked="${!P.lbHide}" aria-label="Show me on the online leaderboard"></button></div>
-    <button class="btn danger" id="pv-del" type="button">Delete ${esc(me.name)} forever</button>
+    <button class="btn danger" id="pv-del" type="button">Delete ${esc(plShow(me))} forever</button>
     <p class="plmsg" id="pv-msg"></p>` : `<p class="note">Signed-in players can hide themselves from the online leaderboard or delete their player here.</p>`}
     <h3>Credits</h3>
     <p class="note">Country shapes: Natural Earth (public domain). Country facts: world-countries by Mohammed Le Doze, made available under the Open Database License (ODbL 1.0). Satellite imagery: NASA Blue Marble (public domain). Flags: public-domain designs. 3D globe: three.js, globe.gl and d3 (MIT and ISC licences). Screen pictures for bug reports: html2canvas (MIT). Fonts: Cinzel, Fraunces, Lilita One and Nunito (SIL Open Font License 1.1).</p>
@@ -5893,10 +5913,10 @@ function openPrivacy() {
     } else { msg.textContent = "You'll appear on the online leaderboard again."; cloudSync(); }
   };
   $("#pv-del").onclick = () => parentGate(() => {
-    confirmBox(`Delete ${me.name} forever?`, `This removes ${me.name}'s player, online progress and leaderboard entries everywhere. It can't be undone.`, "Delete forever", async () => {
+    confirmBox(`Delete ${plShow(me)} forever?`, `This removes ${plShow(me)}'s player (username ${me.name}), online progress and leaderboard entries everywhere. It can't be undone.`, "Delete forever", async () => {
       const msg = () => $("#pv-msg");
-      toast("🗑️", `Deleting ${me.name}…`, "One moment");
-      try { await plDeleteForever(me); toast("✅", `${me.name} was deleted`, "Back to the guest passport"); useData(LS.get("prof_guest", null) || { P: freshP(), BEST: {} }); setTimeout(() => location.reload(), 900); }
+      toast("🗑️", `Deleting ${plShow(me)}…`, "One moment");
+      try { await plDeleteForever(me); toast("✅", `${plShow(me)} was deleted`, "Back to the guest passport"); useData(LS.get("prof_guest", null) || { P: freshP(), BEST: {} }); setTimeout(() => location.reload(), 900); }
       catch (e) { toast("⚠️", "Couldn't delete the player", e.message === "account" ? "Sign in again, then try once more." : "Check the internet connection and try again."); }
     });
     $("#c-no").textContent = "Keep player";
@@ -5904,8 +5924,10 @@ function openPrivacy() {
 }
 
 /* ================= wiring ================= */
-document.querySelectorAll(".ticket button").forEach(b => b.onclick = () => { S.level = b.dataset.level; saveS(); sfx("tap"); renderMenu(); });
+document.querySelectorAll(".ticket button").forEach(b => b.onclick = () => { if (b.dataset.level === "hard" && !FULL_ON()) return fullSheet("hard"); S.level = b.dataset.level; saveS(); sfx("tap"); renderMenu(); });
 function launchMode(m, from) {
+  if (!canPlay(m)) return fullSheet(m);
+  levelGuard();
   H.on = false;
   if (m === "allc") startAllc(); else if (m === "flagrun") startFlagRun(); else if (m === "h2h") openPage("s-h2h", from); else if (m === "hop") startHop(); else if (m === "puzzle") startPuzzle(); else if (m === "quick") startQuick(); else startGame(m);
 }
@@ -5937,7 +5959,7 @@ $("#ac-mic").onclick = () => vxTap("ac");
 $("#ac-pause").onclick = () => { sfx("tap"); if (NTA.done) acExit(); else acPause(); };
 $("#ac-giveup").onclick = () => { sfx("tap"); if (NTA.done) return acExit(); NTA.paused = true; confirmBox("Give up?", "The map will show which countries you missed.", "Give up", () => { NTA.paused = false; acFinish("Nice try!"); }); $("#c-no").onclick = () => { $("#confirm").hidden = true; NTA.paused = false; NTA.last = performance.now(); try { $("#ac-input").focus(); } catch (e) {} }; };
 $("#m-h2h").onclick = () => openPage("s-h2h");
-$("#h2h-start").onclick = startH2H;
+$("#h2h-start").onclick = () => FULL_ON() ? startH2H() : fullSheet("h2h");
 $("#hr-again").onclick = () => { H.on = true; startGame(H.mode, H.count); };
 $("#hr-menu").onclick = () => { sfx("tap"); H.on = false; $("#app").classList.remove("h2h", "h2h-show"); goHome(); };
 $("#set-howto").onclick = () => openPage("s-howto", "s-settings");
@@ -6057,6 +6079,64 @@ const plMe = () => CL.players.find(p => p.uid === CL.active) || null;
 const plSave = () => { LS.set("players", CL.players); LS.set("player", CL.active); ckWrite(); };
 const plEmail = name => name.toLowerCase() + "@players.atlas-explorers.app";   // never emailed; Firebase just needs this shape
 const plValidName = name => /^[A-Za-z0-9_]{3,16}$/.test(name) && !badWord(name);
+/* ---- Name on the passport (v64): a first name or nickname, separate from the sign-in username.
+   It doesn't have to be unique. Kept in the player's own saved progress (P.pname) and cached on this device (p.pname). */
+const pnClean = s => String(s || "").normalize("NFC").replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, " ").trim();
+const pnValid = n => /^[\p{L}][\p{L}\p{M} '.-]{0,19}$/u.test(n) && !badWord(n);
+const plShow = p => { if (!p) return "Guest"; const own = p.uid === CL.active && P && P.pname && P.pname.n; return own || p.pname || p.name; };
+function pnSave(n) {
+  const me = plMe(); if (!me) return;
+  P.pname = { n, _at: Date.now() }; me.pname = n; plSave(); saveP();
+  try { renderMenu(); plStatus(); } catch (e) {}
+}
+function pnSync() {   // after progress loads from the cloud, keep this device's copy of the name in step
+  const me = plMe(); if (!me || !P || !P.pname || !P.pname.n || P.pname.n === me.pname) return;
+  me.pname = P.pname.n; plSave();
+}
+
+/* ---- Full version (v64) ----
+   Free for everyone: four games, Explorer level, the flat World Map, today's trip game, trophies, leaderboards and joining class games.
+   On the website, the full version is by invitation: the admin adds a passport to access/{uid} in Firestore. */
+const FREE_GAMES = ["flags", "capitals", "maphunt", "animals"];
+const FULL_ON = () => { try { const me = plMe(); return !!(me && me.full); } catch (e) { return false; } };
+const canPlay = m => FULL_ON() || m === "h2h" || FREE_GAMES.includes(m) || m === tripDaily();
+const freeToday = m => !FULL_ON() && !FREE_GAMES.includes(m) && m !== "h2h" && m === tripDaily();
+function levelGuard() { if (!FULL_ON() && S.level === "hard") { S.level = "easy"; saveS(); } }
+function fullSheet(what) {
+  sfx("tap");
+  const me = plMe();
+  const nm = what === "hard" ? "World Expert level" : what === "globe" ? "The 3D globe" : what === "h2h" ? "Head-to-Head" : what === "host" ? "Hosting a class game" : gameName(what);
+  showInfo(`<div class="fullv"><div class="fullv-ico" aria-hidden="true">🔒</div><h2>Part of the full version</h2>
+    <p><b>${esc(nm)}</b> comes with the full version of Atlas Explorers.</p>
+    <ul><li><b>Free for everyone:</b> Flag Finder, Capital Quest, Map Hunt, Animal Atlas, the World Map, trophies, leaderboards and joining a class game.</li>
+    <li><b>Free every day:</b> today's trip, whichever game it is.</li>
+    <li><b>Full version:</b> every game, World Expert level, the 3D globe, Head-to-Head and hosting class games.</li></ul>
+    <p class="note">${me ? `On this website, the full version is by invitation. ${esc(plShow(me))}'s passport doesn't have it yet.` : "On this website, the full version is by invitation. If you've been given it, sign in to your passport."}</p>
+    <div class="cc-actions">${me ? `<button class="btn alt" id="fv-check" type="button">Check again</button>` : `<button class="btn" id="fv-sign" type="button">Sign in</button>`}<button class="btn ghost" id="info-close" type="button">OK</button></div></div>`);
+  const sg = $("#fv-sign"); if (sg) sg.onclick = () => { $("#info").hidden = true; plTab = "in"; openPage("s-players", "s-menu"); renderPlayers(); };
+  const ck = $("#fv-check"); if (ck) ck.onclick = async () => {
+    ck.disabled = true; ck.textContent = "Checking…";
+    const r = await accessCheck(true);
+    if (FULL_ON()) { $("#info").hidden = true; return; }
+    ck.disabled = false; ck.textContent = r === "off" ? "Couldn't check: try again" : "Not yet: check again";
+  };
+}
+const accUrl = uid => `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(CL.cfg.projectId)}/databases/(default)/documents/access/${uid}`;
+async function accessCheck(loud) {
+  const me = plMe(); if (!me || !navigator.onLine) return "off";
+  if (!CL.cfg) await cloudConfig(); if (!CL.cfg) return "off";
+  try {
+    const r = await fetch(accUrl(me.uid), { headers: { Authorization: "Bearer " + await idToken(me) }, cache: "no-store" });
+    if (r.status !== 200 && r.status !== 404) return "off";   // rules not published yet, or a hiccup: keep what we had
+    const full = r.status === 200;
+    if (full !== !!me.full) {
+      me.full = full; plSave(); levelGuard();
+      try { renderMenu(); } catch (e) {}
+      if (full && loud !== false) toast("🎉", "Full version unlocked", `Every game is open for ${plShow(me)}`);
+    }
+    return full ? "full" : "free";
+  } catch (e) { return "off"; }
+}
 
 async function cloudConfig() {
   try {
@@ -6208,7 +6288,7 @@ async function cloudSync(force) {
 function plStatus() {
   const me = plMe();
   const sub = $("#pl-sub"), btn = $("#set-player");
-  if (sub) sub.textContent = me ? `Playing as ${me.name} · ${plStateText()}` : "Save progress online and play on any device";
+  if (sub) sub.textContent = me ? `Playing as ${plShow(me)} · ${plStateText()}` : "Save progress online and play on any device";
   if (btn) btn.textContent = me ? "Change" : "Sign in";
   const st = $("#pl-state"); if (st) st.textContent = plStateText();
 }
@@ -6246,24 +6326,35 @@ async function renderPlayers() {
   }
   const me = plMe();
   const card = p => `<div class="plcard${p.uid === CL.active ? " on" : ""}" data-uid="${p.uid}" role="button" tabindex="0" style="--c:${plColor(p.name)}">
-      <span class="av">${esc(p.name[0].toUpperCase())}</span>
-      <span><b>${esc(p.name)}</b><small>${p.uid === CL.active ? `<span class="tag">Playing now</span> · <span id="pl-state">${esc(plStateText())}</span>` : "Tap to play as " + esc(p.name)}</small></span>
-      <span class="plbtns"><button class="x ppbtn" data-pass="${p.uid}" aria-label="Change ${esc(p.name)}'s passport">🛂</button><button class="x" data-forget="${p.uid}" aria-label="Remove ${esc(p.name)} from this device">✕</button></span></div>`;
+      <span class="av">${esc(plShow(p)[0].toUpperCase())}</span>
+      <span><b>${esc(plShow(p))}</b>${p.full ? ` <span class="tag fulltag">Full version</span>` : ""}<small>${p.uid === CL.active ? `<span class="tag">Playing now</span> · <span id="pl-state">${esc(plStateText())}</span>` : "Tap to play as " + esc(plShow(p))} · Username: ${esc(p.name)}</small></span>
+      <span class="plbtns"><button class="x ppbtn" data-pass="${p.uid}" aria-label="Change ${esc(plShow(p))}'s passport">🛂</button><button class="x" data-forget="${p.uid}" aria-label="Remove ${esc(plShow(p))} from this device">✕</button></span></div>`;
   body.innerHTML = `
+    ${me ? `<h3>Name on ${esc(plShow(me))}'s passport</h3>
+    <form class="plform pnform" id="pn-form" autocomplete="off"><label>First name or nickname<input id="pn-name" maxlength="20" value="${esc(plShow(me))}" autocapitalize="words" spellcheck="false"></label>
+      <p class="plmsg" id="pn-msg"></p><button class="btn alt" type="submit">Save name</button></form>
+    <p class="note">This is the name the game shows. It doesn't have to be unique, and it's never shown to other players. Sign in with the username <b>${esc(me.name)}</b>.</p>` : ""}
     ${CL.players.length ? `<h3>Players on this device</h3><div class="pllist">${CL.players.map(card).join("")}
       <div class="plcard${!CL.active ? " on" : ""}" data-uid="" role="button" tabindex="0" style="--c:#8AA0BF"><span class="av">?</span><span><b>Guest</b><small>${!CL.active ? '<span class="tag">Playing now</span> · ' : ""}Saved on this device only</small></span><span></span></div></div>` : ""}
     <h3>${me ? "Add another player" : "Sign in to save your progress online"}</h3>
     <div class="pltabs"><button data-t="in" aria-pressed="${plTab === "in"}">I have a player</button><button data-t="new" aria-pressed="${plTab === "new"}">New player</button></div>
     <form class="plform" id="pl-form" autocomplete="off">
-      <label>Player name<input id="pl-name" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. Ava or Max_7"></label>
+      <label>Username<input id="pl-name" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. Ava_R or Max_7"></label>
+      ${plTab === "new" ? `<label>Name on your passport<input id="pl-pname" maxlength="20" autocapitalize="words" spellcheck="false" placeholder="First name or nickname"></label>` : ""}
       <label>Password<input id="pl-pass" type="password" maxlength="40" placeholder="At least 6 characters"></label>
       ${plTab === "new" ? `<label>Password again<input id="pl-pass2" type="password" maxlength="40"></label>
       <div class="plpass"><span class="plpassl">Passport</span><span class="plpassc" id="pl-passc"></span><button class="btn alt" type="button" id="pl-passbtn">🛂 Choose</button></div>` : ""}
       <p class="plmsg" id="pl-msg"></p>
       <button class="btn" type="submit" id="pl-go">${plTab === "new" ? "Create player" : "Sign in"}</button>
     </form>
-    <p class="note">${plTab === "new" ? "Pick a name others won't guess, and a password you'll remember. Write them down: there's no way to reset a forgotten password." : "Sign in with the same player name and password on any phone, tablet or computer to carry on where you left off."}</p>`;
+    <p class="note">${plTab === "new" ? "Your username is only for signing in, so pick one others won't guess. Your passport shows your first name or nickname. Write down the username and password: there's no way to reset a forgotten password." : "Sign in with the same username and password on any phone, tablet or computer to carry on where you left off."}</p>`;
   body.querySelectorAll(".pltabs button").forEach(b => b.onclick = () => { plTab = b.dataset.t; sfx("tap"); renderPlayers(); });
+  if ($("#pn-form")) $("#pn-form").onsubmit = e => {
+    e.preventDefault();
+    const n = pnClean($("#pn-name").value), msg = $("#pn-msg"); msg.classList.remove("ok");
+    if (!pnValid(n)) { msg.textContent = badWord(n) ? "Please pick a different name." : "Use 1 to 20 letters. Spaces, hyphens and apostrophes are fine."; return; }
+    pnSave(n); sfx("unlock"); renderPlayers(); toast("🛂", "Passport name saved", n);
+  };
   if (plTab === "new") {
     if (!plDraft) { const used = new Set(CL.players.map(p => passFor(p).cc)); const free = PASSPORTS.find(x => !used.has(x.cc)) || pick(PASSPORTS); plDraft = { cc: free.cc, cov: free.cov }; }
     const showDraft = () => { const ps = passMade(plDraft.cc, plDraft.cov); $("#pl-passc").innerHTML = `<i class="plsw" style="--cov:${ps.cov}"></i>${flagImg(BY_ID.get(ps.cc))}<span>${esc(ps.n)}</span>`; };
@@ -6282,7 +6373,7 @@ async function renderPlayers() {
   body.querySelectorAll("[data-pass]").forEach(b => b.onclick = e => { e.stopPropagation(); sfx("tap"); passEdit(b.dataset.pass || null); });
   body.querySelectorAll("[data-forget]").forEach(b => b.onclick = () => {
     const p = CL.players.find(x => x.uid === b.dataset.forget);
-    confirmBox(`Remove ${p.name}?`, `${p.name} is taken off this device only. Their progress stays saved online, and they can sign in again any time.`, "Remove", () => {
+    confirmBox(`Remove ${plShow(p)}?`, `${plShow(p)} is taken off this device only. Their progress stays saved online, and they can sign in again any time.`, "Remove", () => {
       CL.players = CL.players.filter(x => x.uid !== p.uid);
       try { localStorage.removeItem("atlasx_prof_" + p.uid); } catch (e) {}
       if (CL.active === p.uid) { CL.active = null; plSave(); LS.set("prof_" + p.uid, null); useData(LS.get("prof_guest", null) || { P: freshP(), BEST: {} }); location.reload(); return; }
@@ -6294,7 +6385,9 @@ async function renderPlayers() {
     e.preventDefault();
     const name = $("#pl-name").value.trim(), pass = $("#pl-pass").value, msg = $("#pl-msg");
     msg.classList.remove("ok");
-    if (!plValidName(name)) { msg.textContent = badWord(name) ? "Please pick a different player name." : "Use 3 to 16 letters or numbers (no spaces)."; return; }
+    if (!plValidName(name)) { msg.textContent = badWord(name) ? "Please pick a different username." : "The username needs 3 to 16 letters or numbers (no spaces)."; return; }
+    const pname = plTab === "new" ? pnClean($("#pl-pname").value) : "";
+    if (pname && !pnValid(pname)) { msg.textContent = badWord(pname) ? "Please pick a different passport name." : "The passport name can use 1 to 20 letters. Spaces, hyphens and apostrophes are fine."; return; }
     if (pass.length < 6) { msg.textContent = "The password needs at least 6 characters."; return; }
     if (plTab === "new" && pass !== $("#pl-pass2").value) { msg.textContent = "The two passwords don't match."; return; }
     if (!navigator.onLine) { msg.textContent = "Connect to the internet to sign in."; return; }
@@ -6303,6 +6396,7 @@ async function renderPlayers() {
       const j = await authCall(plTab === "new" ? "signUp" : "signInWithPassword", { email: plEmail(name), password: pass, returnSecureToken: true });
       const p = { uid: j.localId, name, refresh: j.refreshToken };
       const draft = plTab === "new" && plDraft; if (draft) { p.pcc = draft.cc; p.cov = draft.cov; }
+      if (pname) p.pname = pname;
       CL.token = j.idToken; CL.tokenFor = p.uid; CL.tokenExp = Date.now() + (+j.expiresIn || 3600) * 1000;
       CL.players = CL.players.filter(x => x.uid !== p.uid).concat(p); plSave();
       msg.textContent = "Loading your progress…";
@@ -6311,10 +6405,11 @@ async function renderPlayers() {
       const cached = LS.get("prof_" + p.uid, null);
       let data = mergeData(cached, remote);
       const finish = (d, clearGuest) => { sfx("unlock");
-        if (draft) { d = d || { P: freshP(), BEST: {} }; d.P = d.P || freshP(); d.P.pass = { cc: draft.cc, cov: draft.cov, _at: Date.now() }; plDraft = null; } cloudPut(p, d).catch(() => {}).finally(() => switchPlayer(p.uid, d, clearGuest)); };
+        if (draft) { d = d || { P: freshP(), BEST: {} }; d.P = d.P || freshP(); d.P.pass = { cc: draft.cc, cov: draft.cov, _at: Date.now() }; plDraft = null; }
+        if (pname) { d = d || { P: freshP(), BEST: {} }; d.P = d.P || freshP(); d.P.pname = { n: pname, _at: Date.now() }; } cloudPut(p, d).catch(() => {}).finally(() => switchPlayer(p.uid, d, clearGuest)); };
       if (!CL.active && hasProgress()) {
         // First sign-in on a device that already has guest progress: offer to keep it.
-        confirmBox(`Keep this device's progress?`, `Add the stars, stamps and trophies already on this device to ${name}'s player?`, `Yes, add it to ${name}`, () => {
+        confirmBox(`Keep this device's progress?`, `Add the stars, stamps and trophies already on this device to ${pname || name}'s player?`, `Yes, add it to ${pname || name}`, () => {
           finish(mergeData(localData(), data), true);
         });
         $("#c-no").textContent = "No, start fresh";
@@ -6332,7 +6427,7 @@ async function renderPlayers() {
   $("#set-pass").onclick = () => { sfx("tap"); passEdit(CL.active || null); };
   $("#set-privacy").onclick = () => { sfx("tap"); openPrivacy(); };
   $("#pl-row").hidden = !CL.cfg; plStatus();
-  const later = () => { if (CL.active) cloudSync(); };
+  const later = () => { if (CL.active) { cloudSync(); accessCheck(); } };
   cloudConfig().then(() => {
     $("#pl-row").hidden = !CL.cfg;
     if (CL.active && plMe()) setTimeout(later, useCk ? 100 : 1500);
@@ -6344,7 +6439,8 @@ async function renderPlayers() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) later(); else if (CL.active) { clearTimeout(CL.timer); cloudSync(); } });
   addEventListener("online", later);
   setInterval(later, 5 * 60 * 1000);
-  if (CL.active && plMe()) setTimeout(() => { if (!$("#s-menu").hidden) toast("👤", `Playing as ${plMe().name}`, "Change player in Settings"); }, 900);
+  if (CL.active) setTimeout(() => accessCheck(), 1500);
+  if (CL.active && plMe()) setTimeout(() => { if (!$("#s-menu").hidden) toast("👤", `Playing as ${plShow(plMe())}`, "Change player in Settings"); }, 900);
 })();
 
 /* ================= who's playing: passport picker =================
@@ -6418,7 +6514,7 @@ function passEditor(title, start, name, onSave, onCancel) {
 /* Change the passport of a player (uid) or the guest (null) */
 function passEdit(uid, then) {
   const p = uid && CL.players.find(x => x.uid === uid), cur = p ? passFor(p) : passGuest();
-  passEditor(p ? `${p.name}'s passport` : "Guest passport", cur, p ? p.name : "Guest", (cc, cov) => { passSave(uid, cc, cov); if (!$("#s-who").hidden) renderWho(); if (!$("#s-players").hidden) renderPlayers(); plStatus(); if (then) then(); });
+  passEditor(p ? `${plShow(p)}'s passport` : "Guest passport", cur, plShow(p), (cc, cov) => { passSave(uid, cc, cov); if (!$("#s-who").hidden) renderWho(); if (!$("#s-players").hidden) renderPlayers(); plStatus(); if (then) then(); });
 }
 const PP_EMBLEM = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="21" fill="none" stroke="#F2C14E" stroke-width="2.6"/><ellipse cx="32" cy="32" rx="9" ry="21" fill="none" stroke="#F2C14E" stroke-width="2"/><path d="M11 32h42M14 22h36M14 42h36" stroke="#F2C14E" stroke-width="2" fill="none"/><circle cx="32" cy="32" r="28.5" fill="none" stroke="#F2C14E" stroke-width="1.2" stroke-dasharray="2 4" opacity=".75"/></svg>`;
 const PP_PLUS = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="24" fill="none" stroke="#F2C14E" stroke-width="2.6" stroke-dasharray="5 5"/><path d="M32 20v24M20 32h24" stroke="#F2C14E" stroke-width="4" stroke-linecap="round"/></svg>`;
@@ -6441,7 +6537,7 @@ function ppCard(cls, pass, kick, name, sub, inner, attrs) {
 function renderWho() {
   const card = ppCard;
   $("#who-grid").innerHTML =
-    CL.players.map(p => { const pass = passFor(p); return card(p.uid === CL.active ? "on" : "", pass, pass.n, p.name, passStats(p.uid), PP_EMBLEM, `data-uid="${p.uid}" aria-label="Play as ${esc(p.name)}"`); }).join("") +
+    CL.players.map(p => { const pass = passFor(p); return card(p.uid === CL.active ? "on" : "", pass, pass.n, plShow(p), passStats(p.uid), PP_EMBLEM, `data-uid="${p.uid}" aria-label="Play as ${esc(plShow(p))}"`); }).join("") +
     card(!CL.active && CL.players.length ? "on" : "", passGuest(), passPicked(null) ? passGuest().n : "Visitor", "Guest", passStats(null) || "Saved on this device", PP_EMBLEM, `data-uid="" aria-label="Play as a guest"`) +
     card("new", PASS_NEW, "Apply here", "New Passport", "Sign in or make a player", PP_PLUS, `data-new="1" aria-label="New passport: sign in or create a player"`);
   $("#who-grid").querySelectorAll(".pp").forEach(b => b.onclick = () => {
@@ -6536,7 +6632,7 @@ if (window.history && history.pushState) {
 }
 
 /* ================= check for updates ================= */
-const APP_VERSION = "atlas-v63";
+const APP_VERSION = "atlas-v64";
 const verNum = v => +((String(v).match(/(\d+)\s*$/) || [0, 0])[1]);
 async function remoteVersion() {
   const res = await fetch("sw.js?check=" + Date.now(), { cache: "no-store" });
