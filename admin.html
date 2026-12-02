@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://oauth2.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
 <title>Atlas Explorers · Admin</title>
 <link rel="icon" href="favicon-32.png">
 <style>
@@ -88,6 +88,7 @@ th { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color:
     <button class="btn dark" data-tab="usage">Players &amp; usage</button>
     <button class="btn dark" data-tab="boards">Leaderboards</button>
     <button class="btn dark" data-tab="access">Full access</button>
+    <button class="btn dark" data-tab="passwords">Passwords</button>
   </nav>
   <div class="who" id="who" hidden><span id="who-email"></span><button class="btn small dark" id="signout">Sign out</button></div>
 </header>
@@ -100,9 +101,10 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&a
 const A = { cfg: null, tok: "", exp: 0, refresh: "", email: "", uid: "", tab: "reports", filter: "open", reports: [], period: 7 };
 const GAMES = { flags: "Flag Finder", capitals: "Capital Quest", shapes: "Shape Shifter", clues: "Mystery Country", languages: "Say Hello", animals: "Animal Atlas",
   maphunt: "Map Hunt", cappin: "Capital Pin", landmarks: "Landmarks", neighbours: "Neighbours", cities: "Big Cities", flagrun: "Flag Marathon", hop: "Border Hop",
-  puzzle: "Map Puzzle", quick: "Quick Call", allc: "Name Them All", mix: "World Tour" };
+  puzzle: "Map Puzzle", quick: "Quick Call", allc: "Name Them All", mix: "World Tour",
+  bigsmall: "Bigger or Smaller", oddone: "Odd One Out", memory: "Memory Match", hotcold: "Hot & Cold", pindrop: "Pin Drop", pinrush: "Pin Rush" };
 const SCREENS = { "s-who": "Passport picker", "s-menu": "Main menu", "s-game": "In a game", "s-results": "Results", "s-map": "World Map", "s-settings": "Settings",
-  "s-howto": "How to play", "s-allc": "Name Them All", "s-hop": "Border Hop", "s-pz": "Map Puzzle", "s-fr": "Flag Marathon", "s-qc": "Quick Call",
+  "s-howto": "How to play", "s-allc": "Name Them All", "s-hop": "Border Hop", "s-pz": "Map Puzzle", "s-fr": "Flag Marathon", "s-qc": "Quick Call", "s-hc": "Hot & Cold", "s-pd": "Pin Drop", "s-bs": "Bigger or Smaller", "s-oo": "Odd One Out", "s-mm": "Memory Match",
   "s-players": "Players", "s-h2h": "Head-to-Head setup", "s-h2hres": "Head-to-Head results", "s-awards": "Trophy Room", "s-board": "Leaderboard", "s-atlas": "All countries" };
 
 /* ---------- Firebase (REST) ---------- */
@@ -189,7 +191,7 @@ async function start() {
 }
 function show(tab) {
   A.tab = tab; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  ({ reports: loadReports, usage: loadUsage, boards: loadBoards, access: loadAccess })[tab]();
+  ({ reports: loadReports, usage: loadUsage, boards: loadBoards, access: loadAccess, passwords: () => loadPasswords() })[tab]();
 }
 
 /* ---------- bug reports ---------- */
@@ -385,6 +387,90 @@ async function loadAccess(flash) {
       try { await api(`/access/${encodeURIComponent(b.dataset.rm)}`, { method: "DELETE" }); loadAccess(`${b.dataset.n} is back to the free version.`); } catch (e) { alert("Couldn't remove it: " + e.message); }
     });
   } catch (e) { $("#ac-list").innerHTML = `<p>Couldn't load: ${esc(e.status === 403 ? "Firebase said no. Publish the v64 Firestore rules first." : e.message)}</p>`; }
+}
+
+
+/* ---------- passwords (v65) ----------
+   Resetting someone else's password needs Google's admin access to Firebase sign-in, which a web page can only get
+   with a service account key. The key file is chosen each time and kept in this tab's memory only: it is never saved,
+   uploaded or sent anywhere except to Google to get a one-hour pass. Its service account should only have the
+   "Firebase Authentication Admin" role. */
+const PW = { key: null, tok: "", exp: 0 };
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64uStr = s => b64u(new TextEncoder().encode(s));
+async function saToken() {
+  if (PW.tok && Date.now() < PW.exp - 60000) return PW.tok;
+  const k = PW.key, pem = k.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = b64uStr(JSON.stringify({ alg: "RS256", typ: "JWT", kid: k.private_key_id })) + "." + b64uStr(JSON.stringify({ iss: k.client_email, sub: k.client_email,
+    scope: "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/identitytoolkit", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 }));
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=" + encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer") + "&assertion=" + unsigned + "." + b64u(sig) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("Google didn't accept the key file (" + (j.error_description || j.error || r.status) + "). Make a new key and try again.");
+  PW.tok = j.access_token; PW.exp = Date.now() + (+j.expires_in || 3600) * 1000; return PW.tok;
+}
+async function itk(path, body) {
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(A.cfg.projectId)}/${path}`,
+    { method: "POST", headers: { Authorization: "Bearer " + await saToken(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 403) throw new Error("The key's service account isn't allowed to change sign-ins. Give it the Firebase Authentication Admin role (step 1).");
+  if (!r.ok) throw new Error("Firebase said " + ((j.error && j.error.message) || r.status));
+  return j;
+}
+const PW_WORDS = ["Atlas", "Compass", "Globe", "Island", "River", "Summit", "Harbour", "Canyon", "Meadow", "Glacier", "Lagoon", "Volcano", "Prairie", "Tundra", "Savanna", "Fjord"];
+const pwTemp = () => PW_WORDS[crypto.getRandomValues(new Uint32Array(1))[0] % PW_WORDS.length] + "-" + String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
+function loadPasswords(flash) {
+  $("#main").innerHTML = `<div class="panel"><h2 style="margin-top:0">Reset a player's password</h2>
+      <p class="note">The player gets a temporary password from you. When they sign in with it, the game asks them to choose their own.</p>
+      <label>1. Your key file</label>
+      <p class="note" style="margin:4px 0 8px">${PW.key ? `✅ Using <b>${esc(PW.key.client_email)}</b>. It's kept until you close this tab.` : `Choose the <b>.json</b> key file you downloaded (see "One-time setup" below). It stays on this computer and is forgotten when you close this tab.`}</p>
+      <input type="file" id="pw-key" accept=".json,application/json" style="color:#c9bb99">
+      <label for="pw-user" style="margin-top:12px;display:block">2. The player's username</label><input type="text" id="pw-user" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label for="pw-tmp" style="margin-top:8px;display:block">3. Temporary password</label>
+      <div style="display:flex;gap:8px"><input type="text" id="pw-tmp" maxlength="40" autocomplete="off" spellcheck="false" value="${pwTemp()}"><button class="btn small dark" id="pw-gen" type="button">New</button></div>
+      <p class="msg" id="pw-msg">${esc(flash || "")}</p>
+      <button class="btn primary" id="pw-go">Reset password</button></div>
+    <div class="panel" style="margin-top:14px"><h2 style="margin-top:0">One-time setup: make a key file</h2>
+      <ol class="note" style="line-height:1.6">
+        <li>Go to <b>console.cloud.google.com</b> and pick the <b>${esc(A.cfg.projectId)}</b> project.</li>
+        <li>Menu ☰ → <b>IAM &amp; Admin</b> → <b>Service Accounts</b> → <b>+ Create service account</b>. Name it <b>password-reset</b>, then <b>Create and continue</b>.</li>
+        <li>For the role, choose <b>Firebase Authentication Admin</b>, then <b>Continue</b> → <b>Done</b>. Don't give it any other role.</li>
+        <li>Click the new account → <b>Keys</b> tab → <b>Add key</b> → <b>Create new key</b> → <b>JSON</b> → <b>Create</b>. A .json file downloads.</li>
+        <li>Keep that file private on your own computer. <b>Never upload it to GitHub or share it.</b> Anyone with it can change any player's password. If it's ever lost or leaked, delete the key on the same Keys tab and make a new one.</li>
+      </ol></div>`;
+  $("#pw-gen").onclick = () => { $("#pw-tmp").value = pwTemp(); };
+  $("#pw-key").onchange = async e => {
+    const f = e.target.files[0], msg = $("#pw-msg"); msg.className = "msg err"; if (!f) return;
+    try {
+      const k = JSON.parse(await f.text());
+      if (k.type !== "service_account" || !k.private_key || !k.client_email) throw new Error("That isn't a service account key file.");
+      if (k.project_id !== A.cfg.projectId) throw new Error(`That key is for the ${k.project_id} project, not ${A.cfg.projectId}.`);
+      PW.key = k; PW.tok = ""; await saToken(); loadPasswords("Key file accepted.");
+    } catch (err) { PW.key = null; msg.textContent = err.message; }
+    e.target.value = "";
+  };
+  $("#pw-msg").className = "msg ok";
+  const go = async () => {
+    const u = $("#pw-user").value.trim(), t = $("#pw-tmp").value.trim(), msg = $("#pw-msg"), b = $("#pw-go");
+    msg.className = "msg err";
+    if (!PW.key) { msg.textContent = "Choose your key file first (step 1)."; return; }
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(u)) { msg.textContent = "Usernames are 3 to 16 letters, numbers or underscores."; return; }
+    if (t.length < 6) { msg.textContent = "The temporary password needs at least 6 characters."; return; }
+    b.disabled = true; msg.className = "msg"; msg.textContent = "Looking for " + u + "…";
+    try {
+      const l = await itk("accounts:lookup", { email: [u.toLowerCase() + "@players.atlas-explorers.app"] });
+      const user = l.users && l.users[0];
+      if (!user) { msg.className = "msg err"; msg.textContent = `There's no player with the username ${u}.`; b.disabled = false; return; }
+      await itk("accounts:update", { localId: user.localId, password: t, customAttributes: JSON.stringify({ tmp: Date.now() }) });
+      msg.className = "msg ok"; msg.innerHTML = `Done. Give <b>${esc(u)}</b> this temporary password: <b style="font-size:1.2em">${esc(t)}</b><br>They'll be signed out on other devices, and asked to choose their own password when they sign in.`;
+      $("#pw-tmp").value = pwTemp(); b.disabled = false;
+    } catch (err) { msg.className = "msg err"; msg.textContent = err.message; b.disabled = false; }
+  };
+  $("#pw-go").onclick = go;
 }
 
 /* ---------- start ---------- */
