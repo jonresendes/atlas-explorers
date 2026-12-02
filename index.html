@@ -7617,9 +7617,12 @@ async function renderPlayers() {
    Temporary password: when the admin page resets a password it marks the account with a "tmp" time. If the password
    hasn't been changed since then, the player is asked to choose their own straight after signing in. */
 const jwtClaims = t => { try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return {}; } };
-async function pwSet(name, oldPw, newPw) {
-  await authCall("resetPassword", { email: plEmail(name), oldPassword: oldPw, newPassword: newPw });
-  return authCall("signInWithPassword", { email: plEmail(name), password: newPw, returnSecureToken: true });
+/* Sign in with the old password (a fresh sign-in, which Firebase needs before a password change), then set the new one.
+   accounts:update returns a new sign-in, because changing the password signs the player out everywhere else. */
+async function pwSet(name, oldPw, newPw, fresh) {
+  const s = fresh || await authCall("signInWithPassword", { email: plEmail(name), password: oldPw, returnSecureToken: true });
+  const j = await authCall("update", { idToken: s.idToken, password: newPw, returnSecureToken: true });
+  return Object.assign({ localId: s.localId }, j);
 }
 function pwKeep(p, j) {
   p.refresh = j.refreshToken; CL.token = j.idToken; CL.tokenFor = p.uid; CL.tokenExp = Date.now() + (+j.expiresIn || 3600) * 1000; plSave();
@@ -7670,7 +7673,7 @@ async function pwTempCheck(name, pass, j) {
       const msg = $("#pw-msg"); msg.classList.remove("ok");
       const nw = pwCheckNew(msg, pass); if (!nw) return;
       $("#pw-go").disabled = true; msg.classList.add("ok"); msg.textContent = "Saving…";
-      try { const j2 = await pwSet(name, pass, nw); done = true; clearInterval(watch); $("#info").hidden = true; toast("🔑", "Password saved", "Use your new password from now on."); res(j2); }
+      try { const j2 = await pwSet(name, pass, nw, j); done = true; clearInterval(watch); $("#info").hidden = true; toast("🔑", "Password saved", "Use your new password from now on."); res(j2); }
       catch (err) { msg.classList.remove("ok"); msg.textContent = err.message; $("#pw-go").disabled = false; }
     };
   });
