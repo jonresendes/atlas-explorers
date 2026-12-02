@@ -112,23 +112,25 @@ img { max-width: 100%; }
 .cgprompt { font-size: clamp(1.2rem, 2.6vw, 2.3rem) !important; margin-top: 8px; }
 .cgclues { text-align: left; margin: 0 auto; max-width: 980px; font-size: clamp(1.05rem, 2vw, 1.7rem); font-weight: 600; line-height: 1.35; }
 .cgclues li { margin: 6px 0; }
-.cgopts { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(8px, 1.4vw, 16px); }
+.cgopts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 1.4vw, 16px); }
 .cgopt { position: relative; display: flex; align-items: center; gap: 12px; min-height: clamp(60px, 9vh, 110px); padding: 8px 16px; border-radius: 16px; background: var(--cg); color: #fff;
   font-weight: 800; font-size: clamp(1.1rem, 2.4vw, 2.1rem); box-shadow: 0 5px 0 rgba(0,0,0,.3); border: 3px solid rgba(0,0,0,.18); text-shadow: 0 1px 2px rgba(0,0,0,.35); }
-.cgopt img { width: clamp(34px, 4vw, 60px); border-radius: 4px; border: 2px solid rgba(255,255,255,.8); }
-.cgsh { font-size: 1.2em; width: 1.2em; text-align: center; opacity: .9; }
-.cgopt .t { flex: 1; }
+.cgopt img { flex: none; width: clamp(34px, 4vw, 60px); border-radius: 4px; border: 2px solid rgba(255,255,255,.8); }
+.cgsh { flex: none; font-size: 1.2em; width: 1.2em; text-align: center; opacity: .9; }
+.cgopt .t { flex: 1; min-width: 0; line-height: 1.12; overflow-wrap: break-word; }
 .cgopt.no { opacity: .32; filter: saturate(.4); }
 .cgopt.ok { outline: 5px solid #F4D27A; outline-offset: 3px; }
-.cgopt.ok::after { content: "✓"; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 1.4em; }
-.cgn { background: rgba(0,0,0,.28); border-radius: 999px; padding: 2px 12px; margin-right: 34px; font-size: .8em; }
-.cgopt.no .cgn { margin-right: 0; }
+.cgtk { flex: none; font-size: 1.3em; line-height: 1; margin-left: -4px; }
+.cgn { flex: none; background: rgba(0,0,0,.28); border-radius: 999px; padding: 2px 12px; font-size: .8em; }
 .cgrevgrid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 860px) { .cgrevgrid { grid-template-columns: 1fr; } }
 .cgcard.small .bigflag { width: min(30vw, 22vh * 1.5, 360px) !important; }
 .cgcard.small .shapebox svg { width: 24vh; height: 24vh; }
 .cgcard.small .cgclues { font-size: clamp(.95rem, 1.4vw, 1.2rem); }
-.cgrevgrid .cgopts { margin-top: 12px; }
+.cgrevgrid > div { min-width: 0; }
+.cgrevgrid .cgopts { margin-top: 12px; container-type: inline-size; }
+.cgrevgrid .cgopt { font-size: clamp(1rem, 3.8cqi, 1.9rem); gap: 10px; padding: 8px 12px; min-height: clamp(56px, 8vh, 96px); }
+.cgrevgrid .cgopt img { width: clamp(30px, 5.5cqi, 54px); }
 .cgtop5 h3, .cgall h3 { margin: 0 0 8px; }
 .cgrow { display: grid; grid-template-columns: 2.2em 1fr auto auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid rgba(184,138,62,.4); font-size: clamp(1rem, 1.8vw, 1.5rem); }
 .cgrow .rk { text-align: center; font-weight: 800; } .cgrow .n { font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -8033,7 +8035,7 @@ if (window.history && history.pushState) {
 }
 
 /* ================= check for updates ================= */
-const APP_VERSION = "atlas-v68";
+const APP_VERSION = "atlas-v69";
 const verNum = v => +((String(v).match(/(\d+)\s*$/) || [0, 0])[1]);
 async function remoteVersion() {
   const res = await fetch("sw.js?check=" + Date.now(), { cache: "no-store" });
@@ -8638,7 +8640,7 @@ function cgHostRefresh() {
   }
 }
 function cgOptsHTML(q, rev) {
-  return `<div class="cgopts">${q.options.map((o, k) => `<div class="cgopt${rev ? (o.correct ? " ok" : " no") : ""}" style="--cg:${CG_COL[k][0]}"><span class="cgsh">${CG_COL[k][1]}</span>${o.flag ? flagImg(o.flag) : ""}<span class="t">${esc(o.text)}</span>${rev ? `<b class="num cgn">${rev[k]}</b>` : ""}</div>`).join("")}</div>`;
+  return `<div class="cgopts">${q.options.map((o, k) => `<div class="cgopt${rev ? (o.correct ? " ok" : " no") : ""}" style="--cg:${CG_COL[k][0]}"><span class="cgsh">${CG_COL[k][1]}</span>${o.flag ? flagImg(o.flag) : ""}<span class="t">${esc(o.text)}</span>${rev ? `<b class="num cgn">${rev[k]}</b>${o.correct ? `<span class="cgtk" aria-label="Correct">✓</span>` : ""}` : ""}</div>`).join("")}</div>`;
 }
 function cgVisual(q) {
   if (q.clues) return `<ol class="cgclues">${q.clues.slice(0, 3).map(c => `<li>${esc(c)}</li>`).join("")}</ol>`;
