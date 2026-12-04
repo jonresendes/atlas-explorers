@@ -1,6 +1,6 @@
 // Atlas Explorers offline support.
 // Change VERSION whenever you upload a new index.html so phones pick up the update.
-const VERSION = "atlas-v70";
+const VERSION = "atlas-v71";
 const CORE = [
   "./",
   "index.html",
@@ -29,7 +29,8 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      // Atlas Explorers: High Seas shares this website and its cache storage: only ever delete Atlas Explorers' own old caches
+      .then(keys => Promise.all(keys.filter(k => k.startsWith("atlas-") && k !== VERSION).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
