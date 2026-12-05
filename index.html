@@ -6319,6 +6319,7 @@ function ggOpen(host, opts = {}) {
   return GG.loading.then(api => {
     ggReset(); if (opts.layer) ggLayer(opts.layer); ggNames(!!opts.names);
     GG.onTap = opts.onTap || null; GG.col = opts.col || null; ggPaint();
+    api.globe.polygonLabel(opts.tips === false ? () => null : GG.tipFn);
     try { api.resume(); api.resize(); } catch (e) {}
     return api;
   });
@@ -6334,6 +6335,7 @@ function ggSetup() {
   });
   // The game decides colours: switch off the globe's own hover and click colouring.
   g.onPolygonHover(() => {}).onPolygonClick(() => {}).onGlobeClick(() => {});
+  GG.tipFn = g.polygonLabel();   // the country-name tooltip; games that test place-finding switch it off
   g.htmlElement(d => d.el).htmlAltitude(d => d.alt || .01).htmlElementVisibilityModifier((el, vis) => { el.style.opacity = vis ? "" : "0"; el.style.pointerEvents = "none"; });
   g.ringColor(d => t => d.c.replace("ALPHA", (1 - t).toFixed(2))).ringMaxRadius(d => d.r || 4).ringPropagationSpeed(d => d.sp || 3).ringRepeatPeriod(d => d.rep || 900);
   g.arcColor(d => d.c || "#ffe45c").arcStroke(.45).arcAltitudeAutoScale(.35).arcDashLength(.5).arcDashGap(.15).arcDashAnimateTime(1600);
@@ -6346,7 +6348,10 @@ function ggSetup() {
   box.addEventListener("pointerup", e => {
     const d = down; down = null; if (!d || d.id !== e.pointerId) return;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 9 || performance.now() - d.t > 700) return;
-    const ll = ggPick(e.clientX, e.clientY); if (ll && GG.onTap) GG.onTap(ll.lat, ll.lng, ggFeatAt(ll.lat, ll.lng));
+    const ll = ggPick(e.clientX, e.clientY); if (!ll || !GG.onTap) return;
+    const ll2 = ggPick(e.clientX + 22, e.clientY) || ggPick(e.clientX - 22, e.clientY);
+    GG.tapKm = ll2 ? havKm(ll.lat, ll.lng, ll2.lat, ll2.lng) : 0;
+    GG.onTap(ll.lat, ll.lng, ggFeatAt(ll.lat, ll.lng));
   }, true);
 }
 /* Where on the globe a point on the screen is: a ray from the camera to the globe's surface */
@@ -6716,7 +6721,7 @@ function pdBegin(kind, rush) {
   show("s-pd"); $("#pd-load").hidden = false; $("#pd-task").innerHTML = ""; $("#pd-feed").innerHTML = "";
   $("#pd-mode").textContent = rush ? "Pin Rush" : "Pin Drop";
   $("#s-pd").classList.toggle("rush", rush);
-  ggOpen($("#pd-stage"), { layer: GG.layer, names: lv === "easy" && kind !== "country" && kind !== "mix", onTap: pdTap, col: null }).then(() => {
+  ggOpen($("#pd-stage"), { layer: GG.layer, names: lv === "easy" && kind !== "country" && kind !== "mix", onTap: pdTap, col: null, tips: false }).then(() => {
     $("#pd-load").hidden = true; ggStyleBtn($("#pd-style")); clockStart(); ggFly(20, 10, 2.4, 600);
     if (rush) countdownThen(() => { pdNext(); pdClock(); }); else pdNext();
   }).catch(() => { $("#pd-load").hidden = true; PD.on = false; toast("🌍", "The globe couldn't load", "Check your connection and try again."); goHome(); });
@@ -6765,13 +6770,19 @@ function pdTap(lat, lng) {
   if (PD.rush) return pdPlace(lat, lng);
   sfx("tap");
   if (PD.draft) ggRemovePin(PD.draft);
-  PD.draft = ggPin(lat, lng, { col: "#FFFFFF", size: .85 }); PD.draft.ll = { lat, lng };
+  PD.draft = ggPin(lat, lng, { col: "#FFFFFF", size: .85 }); PD.draft.ll = { lat, lng }; PD.draft.tol = GG.tapKm || 0;
   $("#pd-drop").disabled = false;
 }
-function pdDropDraft() { if (PD.draft && !PD.busy) { const { lat, lng } = PD.draft.ll; ggRemovePin(PD.draft); PD.draft = null; pdPlace(lat, lng); } }
+function pdDropDraft() { if (PD.draft && !PD.busy) { const { lat, lng } = PD.draft.ll; GG.tapKm = PD.draft.tol; ggRemovePin(PD.draft); PD.draft = null; pdPlace(lat, lng); } }
 /* How far the pin is from the place (0 inside a country, or within a long place's own size) */
 function pdKm(p, lat, lng) {
-  if (p.k === "country") return ggPointKm(p.cid, lat, lng);
+  if (p.k === "country") {
+    // Small countries (islands especially) are smaller than a fingertip: a pin that lands within a fingertip of the coast counts as on it.
+    // Capped, so a zoomed-out tap near the Caribbean doesn't count for every island in it.
+    const km = ggPointKm(p.cid, lat, lng), c = BY_ID.get(p.cid);
+    const tol = c && c.a < 30000 ? Math.min(GG.tapKm || 0, PD.lv === "easy" ? 60 : 30) : 0;
+    return km <= tol ? 0 : km;
+  }
   return Math.max(0, havKm(lat, lng, p.lat, p.lng) - (p.r || 0));
 }
 function pdPlace(lat, lng) {
@@ -8060,7 +8071,7 @@ if (window.history && history.pushState) {
 }
 
 /* ================= check for updates ================= */
-const APP_VERSION = "atlas-v71";
+const APP_VERSION = "atlas-v72";
 const verNum = v => +((String(v).match(/(\d+)\s*$/) || [0, 0])[1]);
 async function remoteVersion() {
   const res = await fetch("sw.js?check=" + Date.now(), { cache: "no-store" });
