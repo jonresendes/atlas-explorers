@@ -117,7 +117,7 @@ img { max-width: 100%; }
   font-weight: 800; font-size: clamp(1.1rem, 2.4vw, 2.1rem); box-shadow: 0 5px 0 rgba(0,0,0,.3); border: 3px solid rgba(0,0,0,.18); text-shadow: 0 1px 2px rgba(0,0,0,.35); }
 .cgopt img { flex: none; width: clamp(34px, 4vw, 60px); border-radius: 4px; border: 2px solid rgba(255,255,255,.8); }
 .cgsh { flex: none; font-size: 1.2em; width: 1.2em; text-align: center; opacity: .9; }
-.cgopt .t { flex: 1; min-width: 0; line-height: 1.12; overflow-wrap: break-word; }
+.cgopt .t { flex: 1; min-width: 0; line-height: 1.12; overflow-wrap: normal; word-break: normal; }
 .cgopt.no { opacity: .32; filter: saturate(.4); }
 .cgopt.ok { outline: 5px solid #F4D27A; outline-offset: 3px; }
 .cgtk { flex: none; font-size: 1.3em; line-height: 1; margin-left: -4px; }
@@ -2266,9 +2266,15 @@ const WIDE = window.matchMedia ? matchMedia("(min-width: 720px) and (min-aspect-
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
 
 /* ================= data ================= */
+/* v73: countries with more than one language, main language first (the source data was alphabetical, so the
+   Philippines led with English and Tajikistan with Russian). Languages that aren't official there are dropped. */
+const LANG_FIX = {AF:"Pashto|Dari",AR:"Spanish",AZ:"Azerbaijani",BY:"Belarusian|Russian",BE:"Dutch|French|German",BZ:"English|Spanish|Belizean Creole",BO:"Spanish|Quechua|Aymara|Guaraní",BA:"Bosnian|Serbian|Croatian",BW:"Tswana|English",BI:"Kirundi|French",CM:"French|English",CA:"English|French",CF:"French|Sango",TD:"French|Arabic",KM:"Comorian|Arabic|French",CY:"Greek|Turkish",CZ:"Czech",DJ:"French|Arabic",CD:"French|Lingala|Swahili|Kikongo|Tshiluba",GQ:"Spanish|French|Portuguese",ER:"Tigrinya|Arabic|English",SZ:"Swazi|English",FJ:"English|Fijian|Fiji Hindi",FI:"Finnish|Swedish",GW:"Portuguese|Upper Guinea Creole",HT:"Haitian Creole|French",IN:"Hindi|English|Tamil",IQ:"Arabic|Sorani|Aramaic",IE:"English|Irish",IL:"Hebrew|Arabic",KZ:"Kazakh|Russian",KE:"Swahili|English",KI:"Gilbertese|English",XK:"Albanian|Serbian",KG:"Kyrgyz|Russian",LB:"Arabic|French",LS:"Sotho|English",LU:"Luxembourgish|French|German",MG:"Malagasy|French",MW:"Chewa|English",MY:"Malay|English",MT:"Maltese|English",MH:"Marshallese|English",MU:"Mauritian Creole|English|French",MA:"Arabic|Berber",NA:"English|Afrikaans|German",NR:"Nauru|English",NZ:"English|Māori|New Zealand Sign Language",NO:"Norwegian|Sami",PK:"Urdu|English",PW:"Palauan|English",PG:"Tok Pisin|English|Hiri Motu",PY:"Spanish|Guaraní",PE:"Spanish|Quechua|Aymara",PH:"Filipino|English",CG:"French|Lingala|Kikongo",RW:"Kinyarwanda|French|English",WS:"Samoan|English",SC:"Seychellois Creole|English|French",SG:"English|Malay|Chinese|Tamil",SO:"Somali|Arabic",ZA:"Zulu|Xhosa|Afrikaans|English|Northern Sotho|Tswana|Southern Sotho|Tsonga|Swazi|Venda|Southern Ndebele",LK:"Sinhala|Tamil",SD:"Arabic|English",CH:"German|French|Italian|Romansh",TJ:"Tajik|Russian",TZ:"Swahili|English",TL:"Tetum|Portuguese",TO:"Tongan|English",TM:"Turkmen|Russian",TV:"Tuvaluan|English",UG:"English|Swahili",UZ:"Uzbek|Russian",VU:"Bislama|English|French",VA:"Italian|Latin",ZW:"English|Shona|Northern Ndebele"};
+/* Languages widely spoken in a country without being one of its official ones: never use that country as a wrong answer for them */
+const LANG_WIDE = { Russian: ["UA", "LV", "EE", "LT", "MD", "GE", "AM", "AZ", "TM", "UZ"], French: ["MA", "DZ", "TN", "MR"], English: ["NL", "SE", "DK", "NO", "IL", "AE", "QA", "BH"], Arabic: ["TD", "IL"], Spanish: ["US", "AD"] };
 GEO.forEach(c => {
   const seen = new Set();
   c.lang = c.lang.map(l => /^Norwegian/.test(l) ? "Norwegian" : l).filter(l => !seen.has(l) && seen.add(l));
+  if (LANG_FIX[c.id]) c.lang = LANG_FIX[c.id].split("|");
 });
 const BY_NAME = new Map(GEO.map(c => [c.n, c]));
 const BY_ID = new Map(GEO.map(c => [c.id, c]));
@@ -3192,14 +3198,13 @@ function qShape(c) {
     answer: c.n, fact: countryFact(c), thumb: flagImg(c) };
 }
 function qLanguage(c) {
-  let langs = S.level === "easy" ? c.lang.filter(l => KNOWN.has(l)) : c.lang;
-  if (!langs.length) langs = c.lang;
-  if (!langs.length) return qCapital(c);
+  // Ask about the country's main language (listed first), so there's one clear answer
+  if (!c.lang.length) return qCapital(c);
+  const main = c.lang[0];
   if (Math.random() < .5) {
-    const withGreet = langs.filter(l => GREET[l]);
-    if (withGreet.length) {
-      const L = pick(withGreet);
-      const ds = distractors(c, 3, GEO.filter(x => x.lang.includes(L)).map(x => x.n));
+    if (GREET[main]) {
+      const L = main, wide = LANG_WIDE[L] || [];
+      const ds = distractors(c, 3, GEO.filter(x => x.lang.includes(L) || wide.includes(x.id)).map(x => x.n));
       if (ds.length === 3) {
         return { mode: "languages", cid: c.id, prompt: `In which country do people speak ${L}?`,
           visual: `<div class="hello"><div class="bubble">${esc(GREET[L])}</div><div class="langname">"Hello" in ${esc(L)}</div></div>`,
@@ -3208,7 +3213,7 @@ function qLanguage(c) {
       }
     }
   }
-  const L = pick(langs);
+  const L = main;
   const poolLangs = (S.level === "easy" ? [...KNOWN] : ALL_LANGS).filter(l => !c.lang.includes(l) && ALL_LANGS.includes(l));
   const ds = shuffle(poolLangs).slice(0, 3);
   return { mode: "languages", cid: c.id, prompt: `Which language do people speak in ${c.n}?`,
@@ -7193,9 +7198,11 @@ function mmDeal(lv) {
   return pairs;
 }
 /* v70: words never split across lines on a card; a long word shrinks until it fits */
-function mmFit() {
-  document.querySelectorAll("#mm-grid .mmface b").forEach(b => {
-    b.style.fontSize = ""; const face = b.parentElement, room = face.clientWidth - 8;
+function mmFit() { fitWords([...document.querySelectorAll("#mm-grid .mmface b")], b => b.parentElement.clientWidth - 8); }
+/* shrink each element's text until its longest word fits on one line (room = the width it may use) */
+function fitWords(els, roomOf = b => b.clientWidth) {
+  els.forEach(b => {
+    b.style.fontSize = ""; const room = roomOf(b);
     if (room <= 0) return;
     const words = b.textContent.split(/\s+/).filter(Boolean), probe = document.createElement("span");
     probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:inherit"; b.appendChild(probe);
@@ -8071,7 +8078,7 @@ if (window.history && history.pushState) {
 }
 
 /* ================= check for updates ================= */
-const APP_VERSION = "atlas-v72";
+const APP_VERSION = "atlas-v73";
 const verNum = v => +((String(v).match(/(\d+)\s*$/) || [0, 0])[1]);
 async function remoteVersion() {
   const res = await fetch("sw.js?check=" + Date.now(), { cache: "no-store" });
@@ -8533,7 +8540,10 @@ const cgBody = html => {
   $("#s-class").classList.toggle("cg-live", CG.role === "host" && (CG.view === "q" || CG.view === "rev"));
   $("#s-class").classList.toggle("cg-pq", CG.role === "player" && CG.view === "pq");   // a student's answer screen fits the screen exactly
   $("#cg-body").innerHTML = html;
+  // a long single word (Kazakhstan) shrinks to fit its tile rather than splitting across lines
+  const fit = () => fitWords([...document.querySelectorAll("#cg-body .cgopt .t")]); fit(); requestAnimationFrame(fit);
 };
+addEventListener("resize", () => { if (!$("#s-class").hidden) fitWords([...document.querySelectorAll("#cg-body .cgopt .t")]); });
 function cgBack() {
   if (CG.role === "host" && CG.code) {
     confirmBox("End the class game?", "Everyone's game will stop.", "End game", () => cgEnd(true));
